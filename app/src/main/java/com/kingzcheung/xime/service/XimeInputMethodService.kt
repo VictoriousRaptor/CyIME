@@ -4936,6 +4936,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        keyboardViewModel.rememberCurrentSymbolOrNumberPage()
         updateCursorMagnifierVisibility(false)
         gameShowExplicit = false
         suspendCompositionForScreenOff()

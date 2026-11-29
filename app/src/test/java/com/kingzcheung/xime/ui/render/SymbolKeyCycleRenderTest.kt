@@ -248,6 +248,25 @@ class SymbolKeyCycleRenderTest {
         assertTrue(pressed.isEmpty())
     }
 
+    @Test fun mergedKeyReopensThePageVisibleWhenTheInputViewFinished() {
+        mount()
+        tapMode()
+        tapMode(2)
+        fun reopenKeyboard() {
+            rule.runOnIdle {
+                vm.rememberCurrentSymbolOrNumberPage()
+                viewModel.value = newViewModel("rime_ice", false)
+            }
+            singleKey()
+            tapMode()
+        }
+        reopenKeyboard()
+        assertNumberNavigation("中文")
+        tapMode()
+        reopenKeyboard()
+        assertSymbolNavigation("中文")
+    }
+
     @Test fun changingPreferenceKeepsBothSecondaryKeysAndOnlyAddsCommaToTheNumberPage() {
         mount()
         tapMode()

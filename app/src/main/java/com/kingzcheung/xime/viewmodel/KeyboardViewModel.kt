@@ -645,8 +645,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         _syncViewState()
     }
 
-    /** Both secondary modes return directly to the original text keyboard. */
-    fun returnToTextKeyboard() {
+    internal fun rememberCurrentSymbolOrNumberPage() {
         val current = _page.value
         val secondaryPage = when {
             current is KeyboardPage.Overlay && current.route == OverlayRoute.Symbol -> KeyboardInputPage.SYMBOLS
@@ -654,7 +653,12 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             else -> null
         }
         secondaryPage?.let { KeyboardInputPreferences.rememberSymbolOrNumberPage(getApplication(), it) }
-        val mainType = current.textMainType()
+    }
+
+    /** Both secondary modes return directly to the original text keyboard. */
+    fun returnToTextKeyboard() {
+        rememberCurrentSymbolOrNumberPage()
+        val mainType = _page.value.textMainType()
         _keyboardState.value = _savedKbStateBeforePanel ?: _lastMainLayout.value
         _savedKbStateBeforePanel = null
         _page.value = KeyboardPage.Main(mainType)
