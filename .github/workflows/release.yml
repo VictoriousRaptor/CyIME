@@ -184,13 +184,10 @@ jobs:
     # Swift 6.2's setup action supports Ubuntu 24.04; ubuntu-latest can move to newer releases.
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    permissions:
-      contents: write
     concurrency:
       group: aosp-release-${{ github.ref }}
       cancel-in-progress: true
     env:
-      GRADLE_OPTS: -Dorg.gradle.daemon=false
       CI_MAVEN_CENTRAL_URL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - name: Check out source and native submodules
