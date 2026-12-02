@@ -30,9 +30,12 @@ class NumberRowTest {
     }
 
     @Test fun zhuyinKeepsItsOwnTopRow() {
-        assertTrue(numberRowShown(setting = true, zhuyin = false))
-        assertFalse(numberRowShown(setting = true, zhuyin = true))
-        assertFalse(numberRowShown(setting = false, zhuyin = false))
+        val prefs = KeyboardInputPreferences(numberRow = true)
+        fun shown(layout: LayoutKind, enabled: Boolean) =
+            numberRowShown(prefs.copy(numberRow = enabled), layout, isAsciiMode = false, passwordNumberRowField = false) { false }
+        assertTrue(shown(LayoutKind.ALPHABETIC, true))
+        assertFalse(shown(LayoutKind.ZHUYIN, true))
+        assertFalse(shown(LayoutKind.ALPHABETIC, false))
     }
 
     @Test fun splitGivesEachHandHalfTheRowWhateverTheKeyCount() {
@@ -74,37 +77,20 @@ class NumberRowTest {
 
     @Test fun passwordFieldAutoShowsNumberRowOn26KeyWhenEnabled() {
         assertTrue(KeyboardInputPreferences().passwordAutoNumberRow)
-        // 密码框 + 26 键 + 开关开：即使全局「数字行」关着也自动弹出。
-        assertTrue(numberRowShown(setting = false, zhuyin = false, passwordField = true, passwordAutoNumberRow = true, is26Key = true))
-        // 开关关掉后，密码框不再自动弹出。
-        assertFalse(numberRowShown(setting = false, zhuyin = false, passwordField = true, passwordAutoNumberRow = false, is26Key = true))
-        // 普通输入框不会触发自动弹出。
-        assertFalse(numberRowShown(setting = false, zhuyin = false, passwordField = false, passwordAutoNumberRow = true, is26Key = true))
-        // 14 键等非 26 键合并布局不自动弹出。
-        assertFalse(numberRowShown(setting = false, zhuyin = false, passwordField = true, passwordAutoNumberRow = true, is26Key = false))
-        // 注音（大千）首排本身就是数字位，不叠加数字行。
-        assertFalse(numberRowShown(setting = false, zhuyin = true, passwordField = true, passwordAutoNumberRow = true, is26Key = true))
-        // 全局「数字行」开着时，即使关闭密码框自动弹出也照常显示。
-        assertTrue(numberRowShown(setting = true, zhuyin = false, passwordField = true, passwordAutoNumberRow = false, is26Key = true))
+        fun shown(prefs: KeyboardInputPreferences, layout: LayoutKind = LayoutKind.ALPHABETIC,
+                  password: Boolean = true, honeycomb: () -> Boolean = { false }) =
+            numberRowShown(prefs, layout, isAsciiMode = false, passwordNumberRowField = password, isHoneycomb = honeycomb)
 
-        // 共享重载：全局开启或非密码框时惰性跳过 isHoneycomb；蜂窝布局在密码框不自动弹出。
-        var honeycombChecked = false
-        assertTrue(numberRowShown(
-            KeyboardInputPreferences(numberRow = true, passwordAutoNumberRow = true),
-            LayoutKind.ALPHABETIC, isAsciiMode = false, passwordNumberRowField = false,
-            isHoneycomb = { honeycombChecked = true; true },
-        ))
-        assertFalse(honeycombChecked)
-        assertFalse(numberRowShown(
-            KeyboardInputPreferences(numberRow = false, passwordAutoNumberRow = true),
-            LayoutKind.ALPHABETIC, isAsciiMode = false, passwordNumberRowField = true,
-            isHoneycomb = { true },
-        ))
-        assertTrue(numberRowShown(
-            KeyboardInputPreferences(numberRow = false, passwordAutoNumberRow = true),
-            LayoutKind.ALPHABETIC, isAsciiMode = false, passwordNumberRowField = true,
-            isHoneycomb = { false },
-        ))
+        val auto = KeyboardInputPreferences(numberRow = false, passwordAutoNumberRow = true)
+        assertTrue(shown(auto))
+        assertFalse(shown(auto.copy(passwordAutoNumberRow = false)))
+        assertFalse(shown(auto, password = false) { error("普通输入框无需查询蜂窝布局") })
+        assertFalse(shown(auto, LayoutKind.MERGED))
+        assertFalse(shown(auto, LayoutKind.ZHUYIN))
+        assertFalse(shown(auto) { true })
+        assertTrue(shown(auto.copy(numberRow = true, passwordAutoNumberRow = false)) {
+            error("全局开启数字行时无需查询蜂窝布局")
+        })
     }
 
     @Test fun shiftModeMapsDigitKeysToSymbolsAndKeepsCustomKeys() {

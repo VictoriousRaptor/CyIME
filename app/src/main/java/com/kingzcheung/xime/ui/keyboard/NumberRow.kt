@@ -23,19 +23,6 @@ internal fun numberRowHeightWeight(fullHeight: Boolean): Float = if (fullHeight)
 internal const val NUMBER_ROW_SPLIT_ROW = 9
 
 /**
- * 这张字母键盘要不要数字行：
- * - 全局「数字行」开启时，注音（大千首排本身就是数字位）不加，其余字母键盘显示；
- * - 密码输入框且开启「密码框自动数字行」时，26 键（[is26Key]）自动弹出数字行。
- */
-internal fun numberRowShown(
-    setting: Boolean,
-    zhuyin: Boolean,
-    passwordField: Boolean = false,
-    passwordAutoNumberRow: Boolean = false,
-    is26Key: Boolean = true,
-): Boolean = !zhuyin && (setting || (passwordField && passwordAutoNumberRow && is26Key))
-
-/**
  * 共享判断入口：先排除注音，再判断全局开关或密码框 26 键自动弹出（惰性读取 [isHoneycomb]）。
  */
 internal fun numberRowShown(
