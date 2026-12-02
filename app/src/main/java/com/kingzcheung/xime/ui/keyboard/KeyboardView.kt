@@ -2497,7 +2497,7 @@ fun KeyboardView(
             },
                 keyBgColor, keyTextColor, accentColor,
                 composition = preedit?.let { CursorMagnifierText.from(it.text, it.caret) },
-                readAnchor = if (preedit != null && inputPreferences.showCodeInCandidateBar)
+                readAnchor = if (preedit != null)
                     ({ preeditMagnifierAnchor?.value }) else callbacks.readCursorMagnifierAnchor,
                 onTrackingChange = callbacks.onCursorMagnifierTracking,
                 widthDp = inputPreferences.cursorMagnifierWidthDp)
