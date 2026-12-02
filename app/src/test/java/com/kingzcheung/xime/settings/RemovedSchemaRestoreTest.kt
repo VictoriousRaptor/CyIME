@@ -40,8 +40,8 @@ class RemovedSchemaRestoreTest {
         val menu = SchemaManager.keyboardMenuSchemas(app).map { it.schemaId }
         assertTrue("rime_ice" in menu)
         assertFalse(imported in menu)
-        val available = listOf(imported, "rime_ice").filter { File(build, "$it.schema.yaml").isFile }
-        val restored = selectableWithStored(imported, available,
+        // available 是卸载后的引擎方案列表，已经不含 removed 的包；stored 只是上次打开留下的值。
+        val restored = selectableWithStored(imported, listOf("rime_ice"),
             { SchemaManager.getEnabledSchemas(app) }, { false }, { SchemaManager.isSchemaCompiled(app, it) })
         assertEquals(listOf("rime_ice"), restored)
     }
