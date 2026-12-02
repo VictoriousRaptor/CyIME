@@ -2908,10 +2908,7 @@ fun KeyboardView(
             initialBottomPaddingDp = initialPadding,
             bottomKeyClearance = floatingBottomClearance,
             density = resizeControlDensity,
-            aspectLimits = run {
-                val resizeProfile = state.inputProfile
-                KeyboardAspectLimits.forLayout(resizeProfile.layout.kind, splitActive, splitGapFraction)
-            },
+            aspectLimits = KeyboardAspectLimits.forLayout(state.inputProfile.layout.kind, splitActive, splitGapFraction),
             squareSnap = run {
                 val resizeProfile = state.inputProfile
                 val resizeLayoutKind = resizeProfile.layout.kind
