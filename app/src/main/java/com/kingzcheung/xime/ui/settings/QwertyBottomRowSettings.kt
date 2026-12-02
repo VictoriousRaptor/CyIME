@@ -38,6 +38,7 @@ internal fun QwertyBottomRowSettingsScreen(onBack: () -> Unit) {
     val config = prefs.qwertyBottomRow
     val cycle = prefs.symbolKeyCycle
     val visible = config.visible(cycle)
+    val missing = listOf(QwertyBottomKey.COMMA, QwertyBottomKey.PERIOD).filter { it !in config.keys }
     var editing by rememberSaveable { mutableStateOf<QwertyBottomKey?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -88,7 +89,6 @@ internal fun QwertyBottomRowSettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            val missing = listOf(QwertyBottomKey.COMMA, QwertyBottomKey.PERIOD).filter { it !in config.keys }
             OutlinedButton(onClick = { adding = true }, enabled = missing.isNotEmpty(), modifier = Modifier.testTag("bottom-editor-add")) {
                 Icon(Icons.Default.Add, null)
                 Spacer(Modifier.width(8.dp))
@@ -126,7 +126,7 @@ internal fun QwertyBottomRowSettingsScreen(onBack: () -> Unit) {
     }
     if (adding) AlertDialog(onDismissRequest = { adding = false }, title = { Text("添加标点") }, text = {
         Column {
-            listOf(QwertyBottomKey.COMMA, QwertyBottomKey.PERIOD).filter { it !in config.keys }.forEach { key ->
+            missing.forEach { key ->
                 TextButton(onClick = { save(config.add(key)); adding = false },
                     modifier = Modifier.fillMaxWidth().testTag("bottom-editor-add:${key.id}")) {
                     Text(if (key == QwertyBottomKey.COMMA) "， 逗号键" else "。 句号键")

@@ -1195,7 +1195,7 @@ fun KeyboardLayout(
                             .fillMaxWidth()
                             .weight(1f),
                     ) {
-                        val languageOnLeft = LocalKeyboardInputPreferences.current.languageKeyOnLeft
+                        val languageOnLeft = bottomPrefs.languageKeyOnLeft
                         @Composable fun LanguageKey(colors: KeyboardKeyColors = KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor)) {
                             // earth — 从配置读取
                             val k4KeyGesture = KeysConfigHelper.getKeyGesture("earth", isAsciiMode)
