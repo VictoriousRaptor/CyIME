@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kingzcheung.xime.rime.RimeEngine
+import com.kingzcheung.xime.security.InstallIntegrity
+import com.kingzcheung.xime.security.InstallIntegrityWarning
 import com.kingzcheung.xime.settings.ImportManager
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SchemaManager
@@ -300,7 +302,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // 装的不是作者签名的包就提示（每次打开设置一次）。
-                    com.kingzcheung.xime.security.InstallIntegrityWarning()
+                    if (InstallIntegrity.WARNING_ENABLED) {
+                        InstallIntegrityWarning()
+                    }
 
                     Box(
                         modifier = Modifier

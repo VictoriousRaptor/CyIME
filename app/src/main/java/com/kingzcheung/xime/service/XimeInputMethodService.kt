@@ -106,6 +106,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.kingzcheung.xime.MainActivity
 import com.kingzcheung.xime.association.AssociationManager
+import com.kingzcheung.xime.security.InstallIntegrity
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
@@ -1252,12 +1253,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             runCatching { FileLogger.w("InputInventory", InputInventory.describe(this@XimeInputMethodService)) }
         }
         // 安装包不是作者签名的就提示一次（每个进程一次）；读签名放后台，不拖慢键盘启动。
-        serviceScope.launch {
-            val integrity = withContext(Dispatchers.IO) {
-                com.kingzcheung.xime.security.InstallIntegrity.check(this@XimeInputMethodService)
-            }
-            if (integrity == com.kingzcheung.xime.security.InstallIntegrity.Result.FOREIGN) {
-                Toast.makeText(this@XimeInputMethodService, "CyIME 不是官方安装包，可能被人改过，请从官方下载页重装", Toast.LENGTH_LONG).show()
+        if (InstallIntegrity.WARNING_ENABLED) {
+            serviceScope.launch {
+                val integrity = withContext(Dispatchers.IO) {
+                    InstallIntegrity.check(this@XimeInputMethodService)
+                }
+                if (integrity == InstallIntegrity.Result.FOREIGN) {
+                    Toast.makeText(this@XimeInputMethodService, "CyIME 不是官方安装包，可能被人改过，请从官方下载页重装", Toast.LENGTH_LONG).show()
+                }
             }
         }
         // 允许 IME 窗口绘制到摄像头挖孔/刘海区域（横屏时背景覆盖全屏）
