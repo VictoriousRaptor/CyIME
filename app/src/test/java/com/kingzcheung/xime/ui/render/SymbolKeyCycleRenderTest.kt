@@ -142,8 +142,8 @@ class SymbolKeyCycleRenderTest {
             assertKeyLabel("kana-number", label)
             rule.onNodeWithTag("number-comma-key").assertDoesNotExist()
         } else {
-            assertKeyLabel("mode-slot-1", "!@#")
-            assertKeyLabel("mode-slot-2", label)
+            assertKeyLabel("mode-slot-1", label)
+            assertKeyLabel("mode-slot-2", "!@#")
         }
     }
 
@@ -159,10 +159,10 @@ class SymbolKeyCycleRenderTest {
         assertNumberNavigation(label, kana)
         if (!kana) assertZeroMatchesMiddleDigit()
         save("$name-numbers")
-        if (kana) tapKey("kana-symbol") else tapMode()
+        if (kana) tapKey("kana-symbol") else tapMode(2)
         assertSymbolNavigation(label)
         tapMode(2)
-        if (kana) tapKey("kana-number") else tapMode(2)
+        if (kana) tapKey("kana-number") else tapMode()
         assertEquals(originalPage, vm.page.value)
         assertEquals(originalLayout, vm.keyboardState.value)
         assertTrue("Mode commands must not be sent as literal input", pressed.isEmpty())
@@ -214,7 +214,7 @@ class SymbolKeyCycleRenderTest {
         assertEquals(OverlayRoute.Symbol, (vm.page.value as KeyboardPage.Overlay).route)
         rule.onNodeWithTag("mode-slot-2").performClick()
         assertEquals(PanelType.NUMBER, (vm.page.value as KeyboardPage.Panel).type)
-        rule.onNodeWithTag("mode-slot-2").performClick()
+        rule.onNodeWithTag("mode-slot-1").performClick()
         assertEquals(KeyboardPage.Main(MainType.HANDWRITING), vm.page.value)
         assertTrue(pressed.isEmpty())
     }
@@ -230,13 +230,13 @@ class SymbolKeyCycleRenderTest {
         tapMode(2)
         assertNumberNavigation("中文")
         assertEquals(KeyboardInputPage.SYMBOLS, KeyboardInputPreferences.lastSymbolOrNumberPage(rule.activity))
-        tapMode(2)
+        tapMode()
         assertEquals(KeyboardInputPage.NUMBERS, KeyboardInputPreferences.lastSymbolOrNumberPage(rule.activity))
         rule.runOnIdle { viewModel.value = newViewModel("rime_ice", false) }
         singleKey()
         tapMode()
         assertNumberNavigation("中文")
-        tapMode()
+        tapMode(2)
         assertSymbolNavigation("中文")
         assertEquals(KeyboardInputPage.NUMBERS, KeyboardInputPreferences.lastSymbolOrNumberPage(rule.activity))
         tapMode()
@@ -262,7 +262,7 @@ class SymbolKeyCycleRenderTest {
         }
         reopenKeyboard()
         assertNumberNavigation("中文")
-        tapMode()
+        tapMode(2)
         reopenKeyboard()
         assertSymbolNavigation("中文")
     }
@@ -284,14 +284,14 @@ class SymbolKeyCycleRenderTest {
         save("numbers-separate")
         rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = true).save(rule.activity) }
         assertNumberNavigation("中文")
-        assertMergedNumberFooter(first = 1, second = 2)
+        assertMergedNumberFooter()
         assertTrue(bounds("mode-slot-1").width < separateModeWidth)
         assertTrue(bounds("mode-slot-2").width < separateModeWidth)
         assertTrue(bounds("number-dot-key").width < dot.width)
         val mergedEnter = bounds("number-enter-key")
         assertEquals(enter.right, mergedEnter.right, 1f)
         assertTrue(mergedEnter.width > enter.width)
-        tapMode(2)
+        tapMode()
         singleKey()
         rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = false).save(rule.activity) }
         assertKeyLabel("mode-slot-1", "!@#")
@@ -299,22 +299,30 @@ class SymbolKeyCycleRenderTest {
         save("disabled-two-keys")
     }
 
-    @Test fun swappedSecondaryKeysKeepTheirActionsAndTheCommaStaysBetweenThem() {
-        mount()
+    @Test fun secondaryPagesKeepReturnOnTheLeftWithTextModeKeysSwapped() {
+        mount("pinyin_14jian")
         rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(swapModeKeys = true).save(rule.activity) }
         singleKey()
         tapMode()
         assertSymbolNavigation("中文")
-        assertTrue(bounds("mode-slot-2").right <= bounds("mode-slot-1").left + 1f)
+        assertTrue(bounds("mode-slot-1").right <= bounds("mode-slot-2").left + 1f)
         save("symbols-swapped")
         tapMode(2)
         assertNumberNavigation("中文")
-        assertMergedNumberFooter(first = 2, second = 1)
+        assertMergedNumberFooter()
         save("numbers-swapped")
         tapMode(2)
-        assertTrue(vm.page.value is KeyboardPage.Main)
+        assertSymbolNavigation("中文")
         tapMode()
+        assertTrue(vm.page.value is KeyboardPage.Main)
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = false).save(rule.activity) }
+        assertTrue(bounds("mode-slot-2").right <= bounds("mode-slot-1").left + 1f)
+        tapMode(2)
         assertNumberNavigation("中文")
+        assertTrue(bounds("mode-slot-1").right <= bounds("mode-slot-2").left + 1f)
+        tapMode()
+        assertTrue(vm.page.value is KeyboardPage.Main)
+        assertTrue(pressed.isEmpty())
     }
 
     @Test fun numberPadHasAtOnTheFirstRowAndDeleteOnTheThirdRow() {
@@ -360,10 +368,10 @@ class SymbolKeyCycleRenderTest {
         assertEquals(digit.width, zero.width, 1f)
     }
 
-    private fun assertMergedNumberFooter(first: Int, second: Int) {
+    private fun assertMergedNumberFooter() {
         val comma = bounds("number-comma-key")
-        assertTrue(bounds("mode-slot-$first").right <= comma.left + 1f)
-        assertTrue(comma.right <= bounds("mode-slot-$second").left + 1f)
+        assertTrue(bounds("mode-slot-1").right <= comma.left + 1f)
+        assertTrue(comma.right <= bounds("mode-slot-2").left + 1f)
         assertZeroMatchesMiddleDigit()
 
         val root = rule.activity.window.decorView
@@ -373,8 +381,8 @@ class SymbolKeyCycleRenderTest {
         val special = fill("number-enter-key")
         val regular = fill("number-digit:5")
         assertNotEquals(special, regular)
-        for (tag in listOf("mode-slot-$first", "number-comma-key")) assertEquals(tag, special, fill(tag))
-        for (tag in listOf("mode-slot-$second", "number-zero", "number-dot-key")) assertEquals(tag, regular, fill(tag))
+        for (tag in listOf("mode-slot-1", "number-comma-key")) assertEquals(tag, special, fill(tag))
+        for (tag in listOf("mode-slot-2", "number-zero", "number-dot-key")) assertEquals(tag, regular, fill(tag))
         image.recycle()
     }
 

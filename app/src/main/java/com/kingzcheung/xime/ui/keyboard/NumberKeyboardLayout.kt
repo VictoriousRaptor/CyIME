@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.keyboard.KeyboardInputPage
-import com.kingzcheung.xime.keyboard.modeSlotOrder
 import com.kingzcheung.xime.util.SubcharHelper
 import com.kingzcheung.xime.settings.InputProfile
 import com.kingzcheung.xime.settings.LayoutKind
@@ -71,7 +70,7 @@ internal fun numberPadRows(top789: Boolean): List<List<String>> = if (top789) NU
 private val NUMBER_PAD_ROWS = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"))
 private val NUMBER_PAD_ROWS_789 = NUMBER_PAD_ROWS.reversed()
 
-/** Numeric keypad; navigation shares the text and symbol pages' mode-key preference. */
+/** Numeric keypad with return and symbol navigation. */
 @Composable
 fun NumberKeyboardLayout(
     onKeyPress: (String) -> Unit,
@@ -215,7 +214,6 @@ private fun NumberRows(
     enterKeyText: String = "确定",
 ) {
     val prefs = LocalKeyboardInputPreferences.current
-    val modeSlots = modeSlotOrder(prefs.swapModeKeys)
     val merged = prefs.symbolKeyCycle
     // 左栏符号和数字键同一个字号（用户 11-18：符号和按键字号不一样）。
     val symFontSize = if (compactMode) 16.sp else KeyboardKeyMetrics.LabelSize
@@ -276,15 +274,15 @@ private fun NumberRows(
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f)) {
-            modeSlots.forEachIndexed { index, slot ->
-                val special = !merged || index == 0
+            for (slot in 1..2) {
+                val special = !merged || slot == 1
                 KeyboardModeKey(slot = slot, page = KeyboardInputPage.NUMBERS,
                     onKeyPress = onKeyPress, backgroundColor = if (special) specialKeyBackgroundColor else keyBackgroundColor,
                     textColor = if (special) specialKeyTextColor else keyTextColor,
                     modifier = Modifier.weight(NineGridFrame.numberModeWeight(merged)),
                     onKeyPressDown = onKeyPressDown, shadowEnabled = shadowEnabled,
                     shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-                if (merged && index == 0) KeyButton(text = ",", onClick = { onKeyPress(",") },
+                if (merged && slot == 1) KeyButton(text = ",", onClick = { onKeyPress(",") },
                     backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
                     modifier = Modifier.weight(NineGridFrame.NUMBER_COMMA).testTag("number-comma-key"),
                     onPress = { onKeyPressDown?.invoke(",") }, shadowEnabled = shadowEnabled,

@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.data.SymbolData
 import com.kingzcheung.xime.keyboard.KeyboardInputPage
 import com.kingzcheung.xime.keyboard.commonSymbolsFor
-import com.kingzcheung.xime.keyboard.modeSlotOrder
 import com.kingzcheung.xime.keyboard.modeSlotTarget
 import com.kingzcheung.xime.settings.QwertySwipeSymbols
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -319,7 +318,6 @@ private fun NineGridSketch(target: SideSymbolTarget, count: Int, canGrow: Boolea
 @Composable
 private fun NumberSketch(count: Int, cell: @Composable (Int, Modifier) -> Unit) {
     val prefs = rememberKeyboardInputPreferences()
-    val modeSlots = modeSlotOrder(prefs.swapModeKeys)
     val merged = prefs.symbolKeyCycle
     val text = LocalTextModeLabel.current
     val digitRows = numberPadRows(prefs.numberPadTop789)
@@ -337,10 +335,10 @@ private fun NumberSketch(count: Int, cell: @Composable (Int, Modifier) -> Unit) 
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f)) {
-            modeSlots.forEachIndexed { index, slot ->
+            for (slot in 1..2) {
                 FixedKey(modeSlotTarget(KeyboardInputPage.NUMBERS, slot, text).label,
                     Modifier.weight(NineGridFrame.numberModeWeight(merged)).fillMaxHeight())
-                if (merged && index == 0) FixedKey(",", Modifier.weight(NineGridFrame.NUMBER_COMMA).fillMaxHeight())
+                if (merged && slot == 1) FixedKey(",", Modifier.weight(NineGridFrame.NUMBER_COMMA).fillMaxHeight())
             }
             FixedKey("0", Modifier.weight(NineGridFrame.numberZeroWeight(merged)).fillMaxHeight())
             FixedKey(".", Modifier.weight(NineGridFrame.numberDotWeight(merged)).fillMaxHeight())
@@ -412,7 +410,6 @@ private fun ExpandedHandwritingSketch(cell: @Composable (Int, Modifier) -> Unit)
  */
 @Composable
 private fun CommonSymbolSketch(own: List<String>, cell: @Composable (Int, Modifier) -> Unit) {
-    val modeSlots = modeSlotOrder(rememberKeyboardInputPreferences().swapModeKeys)
     val text = LocalTextModeLabel.current
     val defaults = commonSymbolsFor(text).filterNot { it in own }
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("side-symbol-sketch:common")) {
@@ -432,10 +429,10 @@ private fun CommonSymbolSketch(own: List<String>, cell: @Composable (Int, Modifi
             }
             val bottom = QwertyBottomRowWeights.Standard
             Row(Modifier.fillMaxWidth().height(SketchRow)) {
-                for (slot in modeSlots) FixedKey(modeSlotTarget(KeyboardInputPage.SYMBOLS, slot, text).label,
+                for (slot in 1..2) FixedKey(modeSlotTarget(KeyboardInputPage.SYMBOLS, slot, text).label,
                     Modifier.weight(bottom.mode).fillMaxHeight())
                 FixedKey((listOf("常用", "最近") + SymbolData.categories.map { it.name }).joinToString("  "),
-                    Modifier.weight(bottom.total - modeSlots.size * bottom.mode - bottom.enter).fillMaxHeight())
+                    Modifier.weight(bottom.total - 2 * bottom.mode - bottom.enter).fillMaxHeight())
                 FixedKey(sketchLabel("delete"), Modifier.weight(bottom.enter).fillMaxHeight())
             }
         }

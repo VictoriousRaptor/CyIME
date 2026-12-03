@@ -108,7 +108,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                         onClick = { onNavigate(SettingsRoutes.QwertyBottomRow) }, showArrow = true)
                     HorizontalDivider()
                     SettingsToggleItem(Icons.TwoTone.SpaceBar, "123 和 !@# 对调",
-                        "底排 123 在左、!@# 在右，符号页和数字页跟着对调",
+                        "主键盘底排 123 在左、!@# 在右",
                         checked = settings.swapModeKeys, onCheckedChange = {
                             settings = settings.copy(swapModeKeys = it); settings.save(context)
                         })

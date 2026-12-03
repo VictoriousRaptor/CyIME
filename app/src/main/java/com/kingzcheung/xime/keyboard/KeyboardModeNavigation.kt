@@ -12,16 +12,15 @@ fun modeSlotTarget(page: KeyboardInputPage, slot: Int, textLabel: String, cycleE
     }
     require(slot in 1..2)
     return when {
-        slot == 1 && page == KeyboardInputPage.SYMBOLS -> KeyboardModeTarget(textLabel, "abc")
-        slot == 1 -> KeyboardModeTarget("!@#", "symbol")
-        page == KeyboardInputPage.NUMBERS -> KeyboardModeTarget(textLabel, "abc")
+        slot == 1 && page != KeyboardInputPage.TEXT -> KeyboardModeTarget(textLabel, "abc")
+        slot == 1 || page == KeyboardInputPage.NUMBERS -> KeyboardModeTarget("!@#", "symbol")
         else -> KeyboardModeTarget("123", "number")
     }
 }
 
 /**
- * 两个模式键从左往右的排法：默认 !@# 在左、123 在右；开了「123 和 !@# 对调」（#499，默认关）就反过来。
- * 符号页、数字页和未合并时的主键盘使用同一顺序。合并只影响主键盘。
+ * 主键盘模式键的顺序：默认 !@# 在左、123 在右，支持对调或合并。
+ * 符号和数字页固定从左侧返回，另一个键切换到对方页面。
  */
 fun modeSlotOrder(swapped: Boolean, cycleEnabled: Boolean = false): List<Int> = when {
     cycleEnabled -> listOf(1)
