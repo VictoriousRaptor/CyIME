@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.settings.CornerVariant
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.LetterSwipeBindings
 import com.kingzcheung.xime.settings.QwertySwipeSymbols
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.settings.QwertySymbolEditor
@@ -24,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 
 /**
@@ -82,5 +84,57 @@ class SymbolEditorVariantsRenderTest {
         // 只换了设置页看的那一套，没有往任何一套里写东西。
         for (variant in CornerVariant.entries) assertEquals(emptyMap<String, String>(), QwertySwipeSymbols.load(app, false, variant))
         // 弹框（整排输入、单键修改）在这个测试环境里等不到空闲，不在这里点；整排文字的读写见 CornerVariantSymbolsTest。
+    }
+
+    @Test @Config(qualifiers = "w360dp-h680dp-xhdpi")
+    fun englishLayoutCopiesChineseLiteralsIntoTheCurrentVariant() {
+        val app = rule.activity
+        SettingsPreferences.getPrefsPublic(app).edit().clear().commit()
+        KeysConfigHelper.loadConfig(app)
+        val chinese = mapOf("up.q" to "（", "down.q" to "", "up.w" to "， ")
+        val chineseFollows = mapOf("up.q" to true)
+        val english = mapOf("up.q" to "?", "down.q" to "!")
+        val englishSwipes = mapOf("z.down" to "undo")
+        val otherEnglish = mapOf("up.q" to "★")
+        QwertySwipeSymbols.save(app, false, chinese, mapOf("q.down" to "paste"), follows = chineseFollows)
+        QwertySwipeSymbols.save(app, true, english, englishSwipes)
+        QwertySwipeSymbols.save(app, true, otherEnglish, variant = CornerVariant.NR_UP)
+        val source = KeysConfigHelper.qwertySymbolEditorValues(app, false, CornerVariant.BOTH)
+
+        rule.setContent { MaterialTheme { QwertySymbolEditor(onBack = {}) } }
+        waitForVariant(CornerVariant.BOTH)
+        rule.onNodeWithText("英文26键").performClick()
+        waitForVariant(CornerVariant.BOTH)
+        rule.onNodeWithTag("symbol-menu").performClick()
+        rule.onNodeWithTag("symbol-copy-from-chinese").performClick()
+        rule.onNodeWithTag("symbol-copy-confirm").assertIsNotEnabled()
+        for (variant in CornerVariant.entries) rule.onNodeWithTag("symbol-copy:${variant.id}").assertExists()
+        rule.onNodeWithTag("symbol-copy:${CornerVariant.BOTH.id}").performClick().assertIsSelected()
+        assertEquals(english, QwertySwipeSymbols.load(app, true))
+        System.getenv("CYIME_RENDER_OUT")?.let { out ->
+            rule.runOnIdle {
+                val view = ShadowDialog.getLatestDialog().window!!.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                File(out).mkdirs()
+                File(out, "symbol-copy-from-chinese.png").outputStream().use {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                bitmap.recycle()
+            }
+        }
+        rule.onNodeWithTag("symbol-copy-confirm").performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("已从中文26键复制", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val copied = KeysConfigHelper.qwertySymbolEditorValues(app, true, CornerVariant.BOTH)
+        assertEquals(source, copied)
+        assertEquals(chinese, copied.filterKeys { it in chinese })
+        assertEquals(emptyMap<String, Boolean>(), QwertySwipeSymbols.loadFollows(app, true, CornerVariant.BOTH))
+        assertEquals(englishSwipes, LetterSwipeBindings.load(app, true))
+        assertEquals(chinese, QwertySwipeSymbols.load(app, false))
+        assertEquals(chineseFollows, QwertySwipeSymbols.loadFollows(app, false, CornerVariant.BOTH))
+        assertEquals(otherEnglish, QwertySwipeSymbols.load(app, true, CornerVariant.NR_UP))
     }
 }
