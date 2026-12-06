@@ -824,16 +824,27 @@ private fun T9KeyboardContent(
                 )
             }
             Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                // 分体九键时这格（「123」或换位后的「符」）去掉，空格补上它的宽；「符」在左栏下面。
-                val foldHalf = LocalT9SplitHalf.current
-                if (!foldHalf) KeyboardModeKey(
-                    slot = com.kingzcheung.xime.keyboard.modeSlotOrder(LocalKeyboardInputPreferences.current.swapModeKeys)[1],
-                    onKeyPress = onKeyPress,
+                val languageOnLeft = LocalKeyboardInputPreferences.current.languageKeyOnLeft
+                @Composable fun LanguageKey() {
+                    LanguageKeyButton(
+                        icon = rememberVectorPainter(Icons.Default.Language),
+                        onClick = { onKeyPress("ime_switch") },
+                        backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
+                        modifier = Modifier.weight(NineGridFrame.BOTTOM_LANGUAGE),
+                        onPress = { onKeyPressDown?.invoke("ime_switch") },
+                        shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+                    )
+                }
+                // 分体九键或合并键时这格（「123」）去掉，空格补上它的宽；「符」在左栏下面。
+                val hideSlot2 = LocalT9SplitHalf.current || LocalKeyboardInputPreferences.current.symbolKeyCycle
+                if (!hideSlot2) KeyboardModeKey(
+                    slot = 2, onKeyPress = onKeyPress,
                     backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
                     modifier = Modifier.weight(NineGridFrame.BOTTOM_MODE), onKeyPressDown = onKeyPressDown,
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
                     ctrlTargets = ctrlTargets, onCtrlShortcut = onCtrlShortcut,
                 )
+                if (languageOnLeft) LanguageKey()
                 // 「空格上滑输入 0」（11-22，默认关）：打字时不接（空格上滑照旧什么都不做），没在打字时（含出联想）上滑打 0。
                 val spaceUpZero = LocalKeyboardInputPreferences.current.t9SpaceSwipeUpZero
                 val typing by remember(candidateState) {
@@ -853,17 +864,10 @@ private fun T9KeyboardContent(
                     onKeyPress = onKeyPress, onKeyPressDown = onKeyPressDown,
                     onVoiceModeChange = callbacks.onVoiceModeChange,
                     backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                    modifier = Modifier.weight(NineGridFrame.BOTTOM_SPACE + if (foldHalf) NineGridFrame.BOTTOM_MODE else 0f),
+                    modifier = Modifier.weight(NineGridFrame.spaceWeight(hideSlot2)),
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
                 )
-                LanguageKeyButton(
-                    icon = rememberVectorPainter(Icons.Default.Language),
-                    onClick = { onKeyPress("ime_switch") },
-                    backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
-                    modifier = Modifier.weight(NineGridFrame.BOTTOM_LANGUAGE),
-                    onPress = { onKeyPressDown?.invoke("ime_switch") },
-                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
-                )
+                if (!languageOnLeft) LanguageKey()
             }
         }
 

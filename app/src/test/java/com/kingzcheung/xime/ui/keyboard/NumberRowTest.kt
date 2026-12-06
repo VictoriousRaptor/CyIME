@@ -30,9 +30,12 @@ class NumberRowTest {
     }
 
     @Test fun zhuyinKeepsItsOwnTopRow() {
-        assertTrue(numberRowShown(setting = true, zhuyin = false))
-        assertFalse(numberRowShown(setting = true, zhuyin = true))
-        assertFalse(numberRowShown(setting = false, zhuyin = false))
+        val prefs = KeyboardInputPreferences(numberRow = true)
+        fun shown(layout: LayoutKind, enabled: Boolean) =
+            numberRowShown(prefs.copy(numberRow = enabled), layout, isAsciiMode = false, passwordNumberRowField = false) { false }
+        assertTrue(shown(LayoutKind.ALPHABETIC, true))
+        assertFalse(shown(LayoutKind.ZHUYIN, true))
+        assertFalse(shown(LayoutKind.ALPHABETIC, false))
     }
 
     @Test fun splitGivesEachHandHalfTheRowWhateverTheKeyCount() {
@@ -70,5 +73,37 @@ class NumberRowTest {
         assertEquals(5f, full.rows)
         // 只开「一样高」没开数字行：什么都不变。
         assertEquals(4f, KeyboardSquareSnap.forLayout(LayoutKind.ALPHABETIC, false, numberRowFullHeight = true)!!.rows)
+    }
+
+    @Test fun passwordFieldAutoShowsNumberRowOn26KeyWhenEnabled() {
+        assertTrue(KeyboardInputPreferences().passwordAutoNumberRow)
+        fun shown(prefs: KeyboardInputPreferences, layout: LayoutKind = LayoutKind.ALPHABETIC,
+                  password: Boolean = true, honeycomb: () -> Boolean = { false }) =
+            numberRowShown(prefs, layout, isAsciiMode = false, passwordNumberRowField = password, isHoneycomb = honeycomb)
+
+        val auto = KeyboardInputPreferences(numberRow = false, passwordAutoNumberRow = true)
+        assertTrue(shown(auto))
+        assertFalse(shown(auto.copy(passwordAutoNumberRow = false)))
+        assertFalse(shown(auto, password = false) { error("普通输入框无需查询蜂窝布局") })
+        assertFalse(shown(auto, LayoutKind.MERGED))
+        assertFalse(shown(auto, LayoutKind.ZHUYIN))
+        assertFalse(shown(auto) { true })
+        assertTrue(shown(auto.copy(numberRow = true, passwordAutoNumberRow = false)) {
+            error("全局开启数字行时无需查询蜂窝布局")
+        })
+    }
+
+    @Test fun shiftModeMapsDigitKeysToSymbolsAndKeepsCustomKeys() {
+        val digits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        assertEquals(digits, digits.map { numberRowKeyText(it, shifted = false) })
+        assertEquals(listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")"), digits.map { numberRowKeyText(it, shifted = true) })
+        assertEquals(listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")"), digits.map { numberRowSwipeSymbol(it, shifted = false) })
+        assertEquals(digits, digits.map { numberRowSwipeSymbol(it, shifted = true) })
+        for (custom in listOf("@", "，", "12")) {
+            assertEquals(custom, numberRowKeyText(custom, shifted = false))
+            assertEquals(custom, numberRowKeyText(custom, shifted = true))
+            assertEquals(null, numberRowSwipeSymbol(custom, shifted = false))
+            assertEquals(null, numberRowSwipeSymbol(custom, shifted = true))
+        }
     }
 }

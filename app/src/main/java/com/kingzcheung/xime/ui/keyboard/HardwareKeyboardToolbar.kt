@@ -141,6 +141,7 @@ internal fun HardwareKeyboardToolbar(
     capsLock: Boolean = false,
     /** 「锁定浮窗位置」：不能拖动，按钮照常能点。 */
     positionLocked: Boolean = false,
+    onBottomDockChanged: (Boolean) -> Unit = {},
     /** 贴底时的拼音：画在候选左边，不再浮在浮条上方挡住 App 的输入框（见 HardwareBarSteady.kt）。空串不画。 */
     preeditText: String = "",
     /** 浮条或候选卡挡住了正在打的字：两者一起变淡。 */
@@ -236,6 +237,12 @@ internal fun HardwareKeyboardToolbar(
         }
         val currentGeometry by rememberUpdatedState(geometry)
         var dragging by remember { mutableStateOf<HardwareToolbarOffset?>(null) }
+        if (bottomDocked && dragging == null) {
+            DisposableEffect(Unit) {
+                onBottomDockChanged(true)
+                onDispose { onBottomDockChanged(false) }
+            }
+        }
         val shape = if (samsungBottomBar && bottomDocked) androidx.compose.ui.graphics.RectangleShape
             else RoundedCornerShape(HardwareCandidateCornerRadius)
         val languageMenuActive = LocalSuppressCursorMove.current

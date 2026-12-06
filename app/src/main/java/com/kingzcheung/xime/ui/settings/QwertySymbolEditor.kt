@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,7 +76,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     var followOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     val follows = if (merged == null) QwertySwipeSymbols.follows(english, variant, followOverrides) else emptySet()
     var rowInput by remember { mutableStateOf(false) }
-    var copying by remember { mutableStateOf(false) }
+    var copySourceEnglish by remember { mutableStateOf<Boolean?>(null) }
     // 正在弹框编辑的键；null 表示没有打开编辑框。
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -131,7 +133,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         english = nextEnglish; merged = nextMerged; sideTarget = nextSide; message = ""; editing = null
     }
     // 改完一个键（或载入一个版本）立刻写入，键盘上马上生效；只存和原来不同的位置，其余仍跟预设走。
-    fun persist(next: Map<String, String>, nextSwipes: Map<String, String>, done: String = "",
+    fun persist(next: Map<String, String>, nextSwipes: Map<String, String>?, done: String = "",
         nextFollows: Map<String, Boolean> = followOverrides) {
         busy = true
         val snapshot = originalOverrides + next.filter { (key, value) -> originalValues[key] != value }
@@ -139,12 +141,12 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         val custom = customLayout
         val en = english
         val kind = variant
-        values = next; swipes = nextSwipes; followOverrides = nextFollows
+        values = next; swipes = nextSwipes ?: swipes; followOverrides = nextFollows
         scope.launch {
             runCatching { withContext(Dispatchers.IO) {
                 if (board) FourteenKeySymbols.save(context, snapshot)
                 else if (custom != null) CustomLayoutSymbols.save(context, custom, snapshot)
-                else QwertySwipeSymbols.save(context, en, snapshot, nextSwipes, kind, nextFollows)
+                else QwertySwipeSymbols.save(context, en, snapshot, nextSwipes, kind, nextFollows.takeUnless { en })
             } }
                 .onSuccess { originalOverrides = snapshot; originalValues = next; message = done }
                 .onFailure { message = "保存失败：${it.message}" }
@@ -204,6 +206,13 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                             modifier = Modifier.testTag("symbol-follow-none"), onClick = {
                                 menu = false
                                 persist(values, swipes, "所有符号都已设为固定字符", QwertySwipeSymbols.slotIds.associateWith { false })
+                            })
+                    } else {
+                        DropdownMenuItem(text = { Text("从中文26键复制符号") }, enabled = loaded,
+                            modifier = Modifier.testTag("symbol-copy-from-chinese"), onClick = {
+                                menu = false
+                                copySourceEnglish = false
+                                message = ""
                             })
                     }
                 }
@@ -279,7 +288,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { rowInput = true; message = "" }, enabled = loaded && !busy,
                     modifier = Modifier.testTag("symbol-row-input")) { Text("整排输入") }
-                OutlinedButton(onClick = { copying = true; message = "" }, enabled = loaded && !busy,
+                OutlinedButton(onClick = { copySourceEnglish = english; message = "" }, enabled = loaded && !busy,
                     modifier = Modifier.testTag("symbol-copy")) { Text("从另一套复制") }
             }
         }
@@ -322,17 +331,20 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         rowInput = false
         if (next != values) persist(next, swipes, "已整排修改")
     }
-    if (copying) {
+    copySourceEnglish?.let { sourceEnglish ->
         // 先选一套，再点「覆盖」才执行（用户 11-16：点了之后会怎么样不清楚）。
+        val fromChinese = english && !sourceEnglish
         var source by remember { mutableStateOf<CornerVariant?>(null) }
-        AlertDialog(onDismissRequest = { copying = false }, modifier = Modifier.testTag("symbol-copy-dialog"),
-            title = { Text("从另一套复制") },
+        AlertDialog(onDismissRequest = { copySourceEnglish = null }, modifier = Modifier.testTag("symbol-copy-dialog"),
+            title = { Text(if (fromChinese) "从中文26键复制符号" else "从另一套复制") },
             text = {
-                Column {
-                    Text("选一套复制到「${variant.label}」，这一套的符号会被覆盖。", style = MaterialTheme.typography.bodySmall)
-                    CornerVariant.entries.filter { it != variant }.forEach { other ->
-                        Row(Modifier.fillMaxWidth().testTag("symbol-copy:${other.id}").clickable { source = other }
-                            .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                    Text(if (fromChinese) "选一套，按原样覆盖英文26键「${variant.label}」的符号。"
+                        else "选一套复制到「${variant.label}」，这一套的符号会被覆盖。", style = MaterialTheme.typography.bodySmall)
+                    CornerVariant.entries.filter { fromChinese || it != variant }.forEach { other ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("symbol-copy:${other.id}")
+                            .selectable(selected = source == other, role = Role.RadioButton, onClick = { source = other }),
+                            verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = source == other, onClick = null)
                             Text(other.label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
                         }
@@ -341,18 +353,18 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             },
             confirmButton = { TextButton(enabled = source != null, modifier = Modifier.testTag("symbol-copy-confirm"), onClick = {
                 val other = source ?: return@TextButton
-                copying = false
-                val en = english
-                scope.launch {
-                    val (copied, copiedFollows) = withContext(Dispatchers.IO) {
-                        KeysConfigHelper.qwertySymbolEditorValues(context, en, other) to
-                            QwertySwipeSymbols.follows(en, other, QwertySwipeSymbols.loadFollows(context, en, other))
-                    }
+                copySourceEnglish = null
+                val copied = KeysConfigHelper.qwertySymbolEditorValues(context, sourceEnglish, other)
+                if (fromChinese) {
+                    persist(copied, null, "已从中文26键复制「${other.label}」的符号")
+                } else {
+                    val copiedFollows = QwertySwipeSymbols.follows(sourceEnglish, other,
+                        QwertySwipeSymbols.loadFollows(context, sourceEnglish, other))
                     persist(copied, swipes, "已把「${other.label}」这一套复制到「${variant.label}」",
                         QwertySwipeSymbols.slotIds.associateWith { it in copiedFollows })
                 }
             }) { Text("覆盖现在这一套") } },
-            dismissButton = { TextButton(onClick = { copying = false }) { Text("取消") } })
+            dismissButton = { TextButton(onClick = { copySourceEnglish = null }) { Text("取消") } })
     }
     if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false },
         title = { Text("「$tabName」恢复默认？") },

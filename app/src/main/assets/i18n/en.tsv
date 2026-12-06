@@ -2358,7 +2358,7 @@ Ctrl（!@# 键）	Ctrl (the !@# key)
 空格右侧句号键	Period key right of space
 开启后空格让出一个键宽。	When on, space gives up one key width.
 123 和 !@# 对调	Swap 123 and !@#
-底排 123 在左、!@# 在右，符号页和数字页跟着对调	123 on the left and !@# on the right; the symbol and number pages follow
+主键盘底排 123 在左、!@# 在右	123 on the left and !@# on the right of the main keyboard’s bottom row
 底排标点固定上滑	Bottom-row punctuation always swipes up
 逗号键分词	Comma key separator
 没在打拼音时输入 '。九键照旧用 1 键分词。	types ' when not typing pinyin. 9-key still uses the 1 key as separator.
@@ -5123,3 +5123,16 @@ TLS 握手失败	TLS handshake failed
 未能连上对端设备	Could not reach the other device
 验证码已过期，未能连上对端设备	Verification code expired before reaching the other device
 {0}（验证码仅走局域网直连，不经网盘）	{0} (verification codes use direct LAN only, never cloud drive)
+自动识别语音语言	Detect spoken language automatically
+开启后可输入粤语，关闭时使用普通话	Enable for Cantonese dictation. Turn off to use Mandarin.
+仅普通话和英语用 X-ASR 定稿；检测到粤语等其他语言时，整次录音保留首遍文字	X-ASR finalizes Mandarin and English. If another language is detected, the entire recording keeps its first transcript.
+合并符号和数字键	Combine symbol and number keys
+主键盘用 ?123 打开上次返回前的页面，首次打开符号页。	On the main keyboard, ?123 reopens the last page you returned from. Symbols open first.
+合并后 ?123 使用符号键的位置。关闭合并可恢复数字键。	?123 replaces the symbol key. Turn off the setting to restore the number key.
+符号／数字切换键	Symbol and number key
+恢复默认顺序并显示逗号、句号。	Restore the default order and show the comma and period keys.
+密码框自动数字行	Auto number row in password fields
+在密码输入框使用 26 键时自动弹出数字行	Show the number row on 26-key keyboards in password fields
+数字行开着时不需要	Not needed while the number row is on
+密码框临时关闭学习	Pause learning in password fields
+在密码输入框临时关闭学习与记忆，离开后恢复	Temporarily stop learning and memory in password fields, and resume after leaving

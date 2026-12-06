@@ -92,6 +92,7 @@ data class KeyboardCallbacks(
     val toolPanel: ToolPanelCallbacks = ToolPanelCallbacks(),
     val floating: FloatingCallbacks = FloatingCallbacks(),
     val undo: UndoCallbacks = UndoCallbacks(),
+    val cursorMagnifier: CursorMagnifierCallbacks = CursorMagnifierCallbacks(),
 ) {
     // UndoCallbacks
     val startDeleteHold: (() -> DeleteHoldSession)? get() = undo.startDeleteHold
@@ -219,6 +220,10 @@ data class KeyboardCallbacks(
     val onQuickSendFormFocusChange: ((Boolean) -> Unit)? get() = toolPanel.onQuickSendFormFocusChange
     val onQuickSendCodeFocusChange: ((Boolean) -> Unit)? get() = toolPanel.onQuickSendCodeFocusChange
     // FloatingCallbacks
+    // CursorMagnifierCallbacks
+    val readCursorMagnifierText: (suspend () -> CursorMagnifierText?)? get() = cursorMagnifier.readCursorMagnifierText
+    val readCursorMagnifierAnchor: (() -> com.kingzcheung.xime.service.HardwareCursorAnchor?)? get() = cursorMagnifier.readCursorMagnifierAnchor
+    val onCursorMagnifierTracking: ((Long, Boolean) -> Unit)? get() = cursorMagnifier.onCursorMagnifierTracking
     val onFloatingModeChange: ((Boolean) -> Unit)? get() = floating.onFloatingModeChange
     val onFloatingKeyboardDrag: ((dx: Float, dy: Float) -> Unit)? get() = floating.onFloatingKeyboardDrag
     val onFloatingKeyboardDragEnd: (() -> Unit)? get() = floating.onFloatingKeyboardDragEnd
@@ -479,4 +484,11 @@ data class FloatingCallbacks(
     val onOneHandedToggle: (() -> Unit)? = null,
     val onOneHandedSwitchSide: (() -> Unit)? = null,
     val onOneHandedExpand: (() -> Unit)? = null,
+)
+
+/** 光标放大镜：读取文本、读取物理光标锚点、追踪状态。见 [KeyboardCallbacks]。 */
+data class CursorMagnifierCallbacks(
+    val readCursorMagnifierText: (suspend () -> CursorMagnifierText?)? = null,
+    val readCursorMagnifierAnchor: (() -> com.kingzcheung.xime.service.HardwareCursorAnchor?)? = null,
+    val onCursorMagnifierTracking: ((Long, Boolean) -> Unit)? = null,
 )

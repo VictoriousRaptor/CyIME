@@ -57,6 +57,10 @@ import com.kingzcheung.xime.runtime.adaptation.DeviceCapabilityProbe
 import com.kingzcheung.xime.runtime.adaptation.PerformanceTier
 import com.kingzcheung.xime.runtime.adaptation.PerformanceTiers
 import com.kingzcheung.xime.settings.PerformanceCosts
+import com.kingzcheung.xime.settings.InputLanguage
+import com.kingzcheung.xime.speech.AsrModelManager
+import com.kingzcheung.xime.speech.SpeechModelCatalog
+import com.kingzcheung.xime.speech.SpeechModelSelection
 import com.kingzcheung.xime.settings.PerformanceProfile
 import com.kingzcheung.xime.settings.PerformanceSettings
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -179,8 +183,12 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
         runCatching {
             val models = com.kingzcheung.xime.speech.AsrModelManager(context)
             com.kingzcheung.xime.settings.InputLanguage.speech.any { language ->
-                models.getSelectedModelId(language) in setOf(com.kingzcheung.xime.speech.SpeechModelCatalog.TWO_PASS,
-                    com.kingzcheung.xime.speech.SpeechModelCatalog.ZIPFORMER_TWO_PASS)
+                val mode = models.getSelectedModelId(language)
+                com.kingzcheung.xime.speech.SpeechModelSelection.hasCorrection(mode) ||
+                    (mode == com.kingzcheung.xime.speech.SpeechModelCatalog.SENSEVOICE_AUTO &&
+                        com.kingzcheung.xime.settings.SettingsPreferences.isSttWholeSentence(context) &&
+                        com.kingzcheung.xime.settings.SettingsPreferences.getSttWholeFinalizer(context) == com.kingzcheung.xime.speech.SpeechModelCatalog.XASR &&
+                        models.isXasrReady())
             }
         }.getOrDefault(true)
     }

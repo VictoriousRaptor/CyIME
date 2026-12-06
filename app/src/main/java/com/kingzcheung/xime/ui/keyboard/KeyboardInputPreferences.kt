@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.kingzcheung.xime.keyboard.KeyboardInputPage
 import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.settings.FrostedGlassPreferences
 import com.kingzcheung.xime.settings.SchemaInfo
@@ -19,6 +20,10 @@ internal fun normalizeHandwritingPause(value: Float): Float =
 
 internal fun normalizeCursorHoldSeconds(value: Float): Float =
     ((value.takeIf { it.isFinite() } ?: 0.2f).coerceIn(0.1f, 1f) * 10).roundToInt() / 10f
+
+/** 放大镜宽度：50–200 dp，每档 10 dp，默认 70 dp。 */
+internal fun normalizeCursorMagnifierWidth(value: Float): Float =
+    ((value.takeIf { it.isFinite() } ?: 70f).coerceIn(50f, 200f) / 10).roundToInt() * 10f
 
 /** 移光标时从中间滑到边缘走几行：0.5–3 行，每档 0.25 行，默认 1 行。 */
 internal fun normalizeCursorSwipeLines(value: Float): Float =
@@ -143,6 +148,8 @@ data class KeyboardInputPreferences(
     val numberRow: Boolean = false,
     /** 数字行和字母一样高（#444，默认关，见 [numberRowHeightWeight]）。 */
     val numberRowFullHeight: Boolean = false,
+    /** 密码输入框使用 26 键时自动弹出数字行（默认开，见 [SettingsPreferences.isPasswordAutoNumberRowEnabled]）。 */
+    val passwordAutoNumberRow: Boolean = true,
     /** 数字键盘 7 8 9 在上（默认 1 2 3 在上），见 [numberPadRows]、[SettingsPreferences.isNumberPadTop789]。 */
     val numberPadTop789: Boolean = false,
     /** 分体中缝比例（竖屏/横屏），null 为自动。 */
@@ -157,6 +164,8 @@ data class KeyboardInputPreferences(
     /** 空格左侧逗号键、右侧句号键。 */
     val qwertyCommaKey: Boolean = true,
     val qwertyPeriodKey: Boolean = true,
+    /** 26 键底栏独立配置；旧的位置、标点开关只供其他布局使用。 */
+    val qwertyBottomRow: QwertyBottomRowConfig = QwertyBottomRowConfig.Default,
     /** 空格两侧标点键、数字键盘点键的角标固定上滑/长按（11-09 起默认开：键在屏幕底边，往下滑不出去）。 */
     val bottomPunctuationSwipeUp: Boolean = true,
     /** 底排 123 在左、!@# 在右（#499，默认关），见 [com.kingzcheung.xime.keyboard.modeSlotOrder]。 */
@@ -255,6 +264,8 @@ data class KeyboardInputPreferences(
     val greekLetters: Boolean = false,
     val cylmLongAlternative: Boolean = false,
     val frostedGlass: FrostedGlassConfig = FrostedGlassConfig(),
+    /** Saved/preview panel values before the keyboard's two-layer keycap contrast correction. */
+    val frostedGlassRequested: FrostedGlassConfig = frostedGlass,
     val symbolInputMode: SymbolInputMode = SymbolInputMode.SWIPE_UP,
     /** 「长按输入」角标的触发时长，见 [normalizeSymbolLongPressSeconds]；只在角标为长按输入（含被 26 键滑行锁成长按）时起作用。 */
     val symbolLongPressSeconds: Float = 0.5f,
@@ -277,6 +288,8 @@ data class KeyboardInputPreferences(
     /** 删除键上下滑清空、撤回要滑多远，按原来距离的百分比，见 [normalizeClearSwipePercent]；默认 100% 不变（11-05 别人提的需求）。 */
     val clearSwipePercent: Float = 100f,
     val cursorHoldSeconds: Float = 0.2f,
+    val cursorMagnifierEnabled: Boolean = true,
+    val cursorMagnifierWidthDp: Float = 70f,
     /** 移动光标时每走一字轻震一下；原来一直有，默认开保持手感（2026-10-22 起可关）。 */
     val cursorStepHaptic: Boolean = true,
     /** 移动光标时每走一字播放按键音；新加，默认关。 */
@@ -337,8 +350,12 @@ data class KeyboardInputPreferences(
     val languageMenuHoldSeconds: Float = 0.15f,
     /** 长按语言键弹出系统的输入法选择框，不弹语言列表（GitHub #60 #68，别人的需求，默认关）。 */
     val languageKeyImePicker: Boolean = false,
+    /** 将语言键移到数字键（或合并模式键）右侧，默认关。 */
+    val languageKeyOnLeft: Boolean = false,
     /** 按住符号键当 Ctrl；不拖动且在这个时限内松手才打开符号面板，超过时限松手什么都不做；默认 1 秒（2026-10-24 用户要求）。 */
     val symbolKeyHoldSeconds: Float = 1f,
+    /** 在主键盘用一个键打开上次返回前的符号页或数字页，默认关。 */
+    val symbolKeyCycle: Boolean = false,
     /** 九键从「下一项」拖出超过键盘区宽或高的这个百分比才算拖动选词，没拖这么远仍是键自己的左右滑；默认 50（用户 10-31 要求可调）。 */
     val candidateDragPercent: Float = 50f,
     /** 手写公式上屏时两边的标记，默认 $…$。 */
@@ -431,6 +448,8 @@ data class KeyboardInputPreferences(
         const val CLEAR_ALL_WHILE_COMPOSING_KEY = "clear_all_while_composing"
         /** 只清空光标前的内容；输入法在清空时读它（ImeKeyRouter）。 */
         const val CLEAR_BEFORE_CURSOR_ONLY_KEY = "clear_before_cursor_only"
+        const val CURSOR_MAGNIFIER_ENABLED_KEY = "cursor_magnifier_enabled"
+        const val CURSOR_MAGNIFIER_WIDTH_KEY = "cursor_magnifier_width_dp"
         /** 删除键左右滑动删除；键盘界面读它决定删除键接不接横滑删字（KeyboardView）。 */
         const val SWIPE_DISTANCE_DELETE_KEY = "swipe_distance_delete"
         /** 删除键单独反向、清空滑动距离；键盘界面读（KeyButton）。 */
@@ -503,6 +522,9 @@ data class KeyboardInputPreferences(
         const val HANDWRITING_RECOGNIZE_EARLY_KEY = "handwriting_recognize_while_writing"
         const val HANDWRITING_EXTERNAL_ENGINE_KEY = "handwriting_external_engine"
         const val LANGUAGE_KEY_IME_PICKER_KEY = "language_key_ime_picker"
+        const val LANGUAGE_KEY_ON_LEFT_KEY = "language_key_on_left"
+        const val SYMBOL_KEY_CYCLE_KEY = "symbol_key_cycle"
+        private const val LAST_SYMBOL_OR_NUMBER_PAGE_KEY = "last_symbol_or_number_page"
         /** 九键去掉 0 键合并大回车，见 [t9MergeZeroIntoEnter]。新键（11-15），读不到就是关。 */
         const val T9_MERGE_ZERO_ENTER_KEY = "t9_merge_zero_enter"
         /** 九键打字时纠错，见 [t9TypingCorrection]。新键（11-30），读不到就是关；也是性能表里的 id。 */
@@ -521,9 +543,10 @@ data class KeyboardInputPreferences(
             setOf(CORNER_SYMBOL_INPUT_KEY, KeyEffectPreferences.HIGHLIGHT, KeyEffectPreferences.GLOW, KeyEffectPreferences.ANIMATION, SettingsPreferences.KEY_SHOW_PRESS_BUBBLE,
                 SettingsPreferences.KEY_SHOW_PREEDIT_PREVIEW, SettingsPreferences.KEY_CANDIDATE_SWIPE_EXPAND, SettingsPreferences.KEY_SENTENCE_DRAG_EDIT, SettingsPreferences.KEY_INLINE_PREEDIT_PREVIEW, SettingsPreferences.KEY_PREEDIT_STYLE, SettingsPreferences.KEY_PREEDIT_ALIGN, SettingsPreferences.KEY_INPUT_TEXT_LOCATION,
                 SettingsPreferences.KEY_PREEDIT_BUBBLE_OPACITY, SettingsPreferences.KEY_PREEDIT_TONES,
+                CURSOR_MAGNIFIER_ENABLED_KEY, CURSOR_MAGNIFIER_WIDTH_KEY,
                 com.kingzcheung.xime.settings.LetterSwipeBindings.CHINESE, com.kingzcheung.xime.settings.LetterSwipeBindings.ENGLISH,
                 com.kingzcheung.xime.settings.LetterSwipeBindings.T9,
-                SettingsPreferences.KEY_SPLIT_KEYBOARD, SettingsPreferences.KEY_SPLIT_RIGHT_G, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK, SettingsPreferences.KEY_WIDE_KEYS, SettingsPreferences.KEY_EVEN_MERGED_KEYS, com.kingzcheung.xime.service.ZhuyinKeys.ALIGNED_LAYOUT_KEY, SettingsPreferences.KEY_NUMBER_ROW, SettingsPreferences.KEY_NUMBER_ROW_FULL_HEIGHT, SettingsPreferences.KEY_NUMBER_PAD_TOP_789, SettingsPreferences.KEY_SPLIT_GAP_PORTRAIT, SettingsPreferences.KEY_SPLIT_GAP_LANDSCAPE, SettingsPreferences.KEY_SPLIT_OUTER_PORTRAIT, SettingsPreferences.KEY_SPLIT_OUTER_LANDSCAPE, CHINESE_GLIDE_KEY, KEYBOARD_HANDWRITING_KEY, KEY_SLIDE_MODE_KEY, STROKE_ASSIST_SLIDE_KEY, DELETE_CHINESE_GLIDE_CHARACTER_KEY, com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, GLIDE_PREVIEW_KEY, ENGLISH_AUTO_SPACE_KEY, ENGLISH_PUNCTUATION_SPACE_KEY, ENGLISH_TYPO_CORRECTION_KEY, ENGLISH_CAPITAL_I_KEY, EMAIL_SUFFIXES_KEY, ADDRESS_FIELDS_ENGLISH_KEY, SYMBOL_NAMES_KEY, CHEMICAL_FORMULAS_KEY, GREEK_LETTERS_KEY, CYLM_LONG_ALTERNATIVE_KEY,
+                SettingsPreferences.KEY_SPLIT_KEYBOARD, SettingsPreferences.KEY_SPLIT_RIGHT_G, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK, SettingsPreferences.KEY_WIDE_KEYS, SettingsPreferences.KEY_EVEN_MERGED_KEYS, com.kingzcheung.xime.service.ZhuyinKeys.ALIGNED_LAYOUT_KEY, SettingsPreferences.KEY_NUMBER_ROW, SettingsPreferences.KEY_NUMBER_ROW_FULL_HEIGHT, SettingsPreferences.KEY_NUMBER_PAD_TOP_789, SettingsPreferences.KEY_SPLIT_GAP_PORTRAIT, SettingsPreferences.KEY_SPLIT_GAP_LANDSCAPE, SettingsPreferences.KEY_SPLIT_OUTER_PORTRAIT, SettingsPreferences.KEY_SPLIT_OUTER_LANDSCAPE, CHINESE_GLIDE_KEY, KEYBOARD_HANDWRITING_KEY, KEY_SLIDE_MODE_KEY, STROKE_ASSIST_SLIDE_KEY, DELETE_CHINESE_GLIDE_CHARACTER_KEY, com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, GLIDE_PREVIEW_KEY, ENGLISH_AUTO_SPACE_KEY, ENGLISH_PUNCTUATION_SPACE_KEY, ENGLISH_TYPO_CORRECTION_KEY, ENGLISH_CAPITAL_I_KEY, EMAIL_SUFFIXES_KEY, ADDRESS_FIELDS_ENGLISH_KEY, SYMBOL_NAMES_KEY, CHEMICAL_FORMULAS_KEY, GREEK_LETTERS_KEY, CYLM_LONG_ALTERNATIVE_KEY, SettingsPreferences.KEY_PASSWORD_AUTO_NUMBER_ROW,
                 "space_hold_action", "cursor_gesture_mode", "cursor_hold_seconds", "neighbor_correction", T9_TYPING_CORRECTION_KEY, com.kingzcheung.xime.settings.SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY, MIXED_INPUT_KEY, RARE_CHARACTERS_KEY, TRADITIONAL_OUTPUT_KEY, CANDIDATE_EMOJI_KEY, DATETIME_CANDIDATES_KEY, "symbol_input_mode", "symbol_long_press_seconds", "symbol_long_press_seconds_v2", LONG_PRESS_SCALES_ALL_KEY, "cursor_step_dp", "cursor_swipe_lines", "cursor_step_haptic", "cursor_step_sound", "key_text_scale", CORNER_HINT_OPACITY_KEY, HIDE_FUNCTION_KEY_HINTS_KEY, BLIND_TYPING_KEY, UPPERCASE_KEY_LABELS_KEY, CHINESE_UPPERCASE_KEY_LABELS_KEY, "fixed_symbols",
                 JAPANESE_KANJI_KEY, KOREAN_HANJA_KEY, CANTONESE_CHARACTERS_KEY,
                 "fourteen_letter_swipe", "fourteen_letter_swipe_dp", SYMBOL_SWIPE_DP_KEY, "reverse_symbol_swipe", CLEAR_ALL_WHILE_COMPOSING_KEY, CLEAR_BEFORE_CURSOR_ONLY_KEY, SWIPE_DISTANCE_DELETE_KEY, com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY, REVERSE_DELETE_SWIPE_KEY, CLEAR_SWIPE_PERCENT_KEY, JAPANESE_LONG_VOWEL_KEY, "syllable_split_key", "shift_syllable_split", SHIFT_TAP_LOCKS_KEY, "kana_direction_hints", "flick_direction_disc", "flick_direction_disc_v2",
@@ -535,9 +558,22 @@ data class KeyboardInputPreferences(
                 com.kingzcheung.xime.service.AuxCodeController.AUTO_KEY,
                 SettingsPreferences.KEY_SWIPE_UP_HINTS_ENABLED, SettingsPreferences.KEY_SWIPE_DOWN_HINTS_ENABLED,
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
-                BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY, HANDWRITING_EXTERNAL_ENGINE_KEY,
+                BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY, HANDWRITING_EXTERNAL_ENGINE_KEY, SYMBOL_KEY_CYCLE_KEY, LANGUAGE_KEY_ON_LEFT_KEY, QwertyBottomRowConfig.PREF_KEY,
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
+        }
+
+        internal fun lastSymbolOrNumberPage(context: Context): KeyboardInputPage =
+            if (SettingsPreferences.getPrefsPublic(context)
+                    .getString(LAST_SYMBOL_OR_NUMBER_PAGE_KEY, null) == KeyboardInputPage.NUMBERS.name) {
+                KeyboardInputPage.NUMBERS
+            } else KeyboardInputPage.SYMBOLS
+
+        internal fun rememberSymbolOrNumberPage(context: Context, page: KeyboardInputPage) {
+            val prefs = SettingsPreferences.getPrefsPublic(context)
+            if (prefs.getBoolean(SYMBOL_KEY_CYCLE_KEY, false)) {
+                prefs.edit().putString(LAST_SYMBOL_OR_NUMBER_PAGE_KEY, page.name).apply()
+            }
         }
 
         fun read(context: Context, isDark: Boolean = FrostedGlassPreferences.isDark(context)): KeyboardInputPreferences {
@@ -553,14 +589,15 @@ data class KeyboardInputPreferences(
             val numberRow = SettingsPreferences.isNumberRowEnabled(context)
             // 数字行或上下角标提示的开关一变，26 键的角标换成那一套（见 CornerVariant）；键盘随后按新设置重画。
             com.kingzcheung.xime.settings.KeysConfigHelper.refreshCornerVariant(context)
+            val glass = FrostedGlassPreferences.read(context, isDark)
             return KeyboardInputPreferences(
                 keyHighlightEnabled = KeyEffectPreferences.highlightEnabled(prefs),
                 keyGlowEnabled = KeyEffectPreferences.glowEnabled(prefs),
                 keyAnimationEnabled = KeyEffectPreferences.animationEnabled(prefs),
                 gapLight = com.kingzcheung.xime.settings.KeyGapLightPreferences.read(prefs),
                 // 过透时自动加深到在白底和黑底上都看得清键面文字。
-                frostedGlass = FrostedGlassPreferences.read(context, isDark)
-                    .legibleForTheme(SettingsPreferences.getKeyboardTheme(context), isDark),
+                frostedGlass = glass.legibleForTheme(SettingsPreferences.getKeyboardTheme(context), isDark),
+                frostedGlassRequested = glass,
                 showPressBubble = SettingsPreferences.shouldShowPressBubble(context),
                 showPreeditPreview = SettingsPreferences.showPreeditPreview(context),
                 candidateSwipeExpand = SettingsPreferences.isCandidateSwipeExpand(context),
@@ -581,6 +618,7 @@ data class KeyboardInputPreferences(
                 zhuyinAligned = prefs.getBoolean(com.kingzcheung.xime.service.ZhuyinKeys.ALIGNED_LAYOUT_KEY, false),
                 numberRow = numberRow,
                 numberRowFullHeight = SettingsPreferences.isNumberRowFullHeight(context),
+                passwordAutoNumberRow = SettingsPreferences.isPasswordAutoNumberRowEnabled(context),
                 numberPadTop789 = SettingsPreferences.isNumberPadTop789(context),
                 splitGapPortrait = SettingsPreferences.getSplitGapFraction(context, false),
                 splitGapLandscape = SettingsPreferences.getSplitGapFraction(context, true),
@@ -598,6 +636,7 @@ data class KeyboardInputPreferences(
                 // 句号键 10-19 起默认开。旧键会被 save() 连同其他设置一起写成旧默认 false，
                 // 分不出是不是用户自己关的，所以只认新键；没有新键就是默认开。
                 qwertyPeriodKey = prefs.getBoolean("qwerty_period_key_v2", true),
+                qwertyBottomRow = QwertyBottomRowConfig.parse(prefs.getString(QwertyBottomRowConfig.PREF_KEY, null)),
                 syllableSplitKey = prefs.getBoolean("syllable_split_key", false),
                 shiftSyllableSplit = prefs.getBoolean("shift_syllable_split", false),
                 shiftTapLocks = prefs.getBoolean(SHIFT_TAP_LOCKS_KEY, false),
@@ -611,6 +650,8 @@ data class KeyboardInputPreferences(
                 cursorStepDp = prefs.getFloat("cursor_step_dp", 10f).takeIf { it.isFinite() }?.coerceIn(6f, 24f) ?: 10f,
                 cursorSwipeLines = normalizeCursorSwipeLines(prefs.getFloat("cursor_swipe_lines", 1f)),
                 cursorHoldSeconds = normalizeCursorHoldSeconds(prefs.getFloat("cursor_hold_seconds", 0.2f)),
+                cursorMagnifierEnabled = prefs.getBoolean(CURSOR_MAGNIFIER_ENABLED_KEY, true),
+                cursorMagnifierWidthDp = normalizeCursorMagnifierWidth(prefs.getFloat(CURSOR_MAGNIFIER_WIDTH_KEY, 70f)),
                 cursorStepHaptic = prefs.getBoolean("cursor_step_haptic", true),
                 cursorStepSound = prefs.getBoolean("cursor_step_sound", false),
                 bottomLiftCursor = prefs.getBoolean(BOTTOM_LIFT_CURSOR_KEY, false),
@@ -618,6 +659,8 @@ data class KeyboardInputPreferences(
                 edgeGestureExclusion = prefs.getBoolean(EDGE_GESTURE_EXCLUSION_KEY, false),
                 languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(languageHold),
                 languageKeyImePicker = prefs.getBoolean(LANGUAGE_KEY_IME_PICKER_KEY, false),
+                languageKeyOnLeft = prefs.getBoolean(LANGUAGE_KEY_ON_LEFT_KEY, false),
+                symbolKeyCycle = prefs.getBoolean(SYMBOL_KEY_CYCLE_KEY, false),
                 symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(prefs.getFloat("symbol_key_hold_seconds", 1f)),
                 candidateDragPercent = normalizeCandidateDragPercent(prefs.getFloat("t9_candidate_drag_percent", 50f)),
                 neighborCorrection = prefs.getBoolean("neighbor_correction", true),
@@ -712,9 +755,13 @@ data class KeyboardInputPreferences(
             .putString("space_hold_action", spaceHold.name)
             .putString("cursor_gesture_mode", cursorGesture.name)
             .putFloat("cursor_hold_seconds", normalizeCursorHoldSeconds(cursorHoldSeconds))
+            .putBoolean(CURSOR_MAGNIFIER_ENABLED_KEY, cursorMagnifierEnabled)
+            .putFloat(CURSOR_MAGNIFIER_WIDTH_KEY, normalizeCursorMagnifierWidth(cursorMagnifierWidthDp))
             .putFloat("language_key_hold_seconds_v2", normalizeLanguageMenuHoldSeconds(languageMenuHoldSeconds))
             .putFloat("language_key_hold_seconds", normalizeLanguageMenuHoldSeconds(languageMenuHoldSeconds))
             .putBoolean(LANGUAGE_KEY_IME_PICKER_KEY, languageKeyImePicker)
+            .putBoolean(LANGUAGE_KEY_ON_LEFT_KEY, languageKeyOnLeft)
+            .putBoolean(SYMBOL_KEY_CYCLE_KEY, symbolKeyCycle)
             .putFloat("symbol_key_hold_seconds", normalizeSymbolKeyHoldSeconds(symbolKeyHoldSeconds))
             .putFloat("t9_candidate_drag_percent", normalizeCandidateDragPercent(candidateDragPercent))
             .putBoolean("neighbor_correction", neighborCorrection)
@@ -804,6 +851,7 @@ data class KeyboardInputPreferences(
             .putBoolean(com.kingzcheung.xime.service.ENGLISH_SENTENCE_CAPS, englishSentenceCaps)
             .putBoolean("qwerty_comma_key", qwertyCommaKey)
             .putBoolean("qwerty_period_key_v2", qwertyPeriodKey)
+            .putString(QwertyBottomRowConfig.PREF_KEY, qwertyBottomRow.encode())
             .putBoolean("syllable_split_key", syllableSplitKey)
             .putBoolean("shift_syllable_split", shiftSyllableSplit)
             .putBoolean(SHIFT_TAP_LOCKS_KEY, shiftTapLocks)
@@ -868,7 +916,7 @@ fun rememberKeyboardInputPreferences(isDark: Boolean? = null): KeyboardInputPref
     val preview = LocalFrostedGlassPreview.current
     return if (preview != null) {
         val dark = isDark ?: FrostedGlassPreferences.isDark(context)
-        settings.copy(frostedGlass = preview.forAppearance(dark)
+        settings.copy(frostedGlassRequested = preview.forAppearance(dark), frostedGlass = preview.forAppearance(dark)
             .legibleForTheme(SettingsPreferences.getKeyboardTheme(context), dark))
     } else settings
 }

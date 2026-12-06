@@ -1,7 +1,6 @@
 pluginManagement {
     repositories {
-        gradlePluginPortal()
-        mavenCentral()
+        // Resolve Android plugins from Google Maven before consulting the Plugin Portal.
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
@@ -9,6 +8,7 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        providers.environmentVariable("CI_MAVEN_CENTRAL_URL").orNull?.let { maven(it) }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -17,6 +17,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        providers.environmentVariable("CI_MAVEN_CENTRAL_URL").orNull?.let { maven(it) }
         mavenCentral()
         maven("https://jitpack.io") {
             content { includeGroup("cz.adaptech.tesseract4android") }

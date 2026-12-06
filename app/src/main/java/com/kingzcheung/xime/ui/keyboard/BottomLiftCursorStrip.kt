@@ -47,16 +47,18 @@ import kotlin.math.abs
  * 每一格走的是和空格同一条移光标路径（拖动中只读一次输入框，排着的格子合并执行）。
  */
 @Composable
-internal fun BottomLiftSpacer(heightDp: Int, cursorEnabled: Boolean, onCursorMove: ((Int) -> Unit)?) {
+internal fun BottomLiftSpacer(heightDp: Int, cursorEnabled: Boolean, onCursorMove: ((Int) -> Unit)?,
+    onCursorModeChange: (Boolean) -> Unit = {}) {
     if (heightDp <= 0) return
     val base = Modifier.fillMaxWidth().height(heightDp.dp)
-    Spacer(if (cursorEnabled && onCursorMove != null) base.bottomLiftCursor(onCursorMove) else base)
+    Spacer(if (cursorEnabled && onCursorMove != null) base.bottomLiftCursor(onCursorMove, onCursorModeChange) else base)
 }
 
 /** 共用底栏时按实际可见的按钮边界留出点击区，滚动、拖动换位后也跟着更新。 */
 @Composable
 internal fun Modifier.bottomLiftCursor(
     onCursorMove: (Int) -> Unit,
+    onCursorModeChange: (Boolean) -> Unit = {},
     buttonsInRoot: (() -> List<Rect>)? = null,
 ): Modifier {
     val currentButtons by rememberUpdatedState(buttonsInRoot)
@@ -64,6 +66,7 @@ internal fun Modifier.bottomLiftCursor(
     val shared = buttonsInRoot != null
     val prefs = LocalKeyboardInputPreferences.current
     val currentMove by rememberUpdatedState(onCursorMove)
+    val currentModeChange by rememberUpdatedState(onCursorModeChange)
     val cursorUnitPx = rememberCursorUnitPx()
     val view = LocalView.current
     val rootView = view.rootView
@@ -160,6 +163,7 @@ internal fun Modifier.bottomLiftCursor(
                 if (decided == BottomLiftPhase.IDLE) return@awaitEachGesture
                 started = decided
                 phase = decided
+                currentModeChange(true)
                 view.performHapticFeedback(if (decided == BottomLiftPhase.SELECT) HapticFeedbackConstants.LONG_PRESS
                     else HapticFeedbackConstants.CLOCK_TICK)
                 SpaceCursorShift.begin(select = decided == BottomLiftPhase.SELECT)
@@ -187,7 +191,10 @@ internal fun Modifier.bottomLiftCursor(
                     }
                 }
             } finally {
-                if (started != BottomLiftPhase.IDLE) SpaceCursorShift.end()
+                if (started != BottomLiftPhase.IDLE) {
+                    SpaceCursorShift.end()
+                    currentModeChange(false)
+                }
                 phase = BottomLiftPhase.IDLE
             }
         }

@@ -37,6 +37,8 @@ class SettingsRoundTripTest {
         Case("分体键盘", true, false, S::setSplitKeyboardEnabled, S::isSplitKeyboardEnabled),
         Case("右半边也放 G 键", true, false, S::setSplitRightGEnabled, S::isSplitRightGEnabled),
         Case("数字行", true, false, S::setNumberRowEnabled, S::isNumberRowEnabled),
+        Case("密码框自动数字行", false, true, S::setPasswordAutoNumberRowEnabled, S::isPasswordAutoNumberRowEnabled),
+        Case("密码框临时关闭学习", false, true, S::setPasswordDisableLearningEnabled, S::isPasswordDisableLearningEnabled),
         Case("无痕", true, false, S::setIncognito, S::isIncognito),
         Case("候选注释", CandidateCommentMode.HIDE, CandidateCommentMode.SHOW, S::setCandidateCommentMode, S::candidateCommentMode),
         Case("候选注释内容", CandidateCommentContent.GLOSS, CandidateCommentContent.PINYIN,
@@ -92,7 +94,8 @@ class SettingsRoundTripTest {
             t9FlickLetters = true, letterLongPressMenu = true, cursorStepDp = 14f, cursorSwipeLines = 1.75f, keyTextScale = 1.3f, handwritingPauseSeconds = 0.8f,
             formulaDelimiter = FormulaDelimiter.entries.last { it != FormulaDelimiter.DOLLAR }, fixedSymbols = "，\n。",
             qwertyStagger = QwertyStaggerMode.PHYSICAL, qwertyStaggerCustom = 0.25f,
-            qwertyCommaKey = false, qwertyPeriodKey = false, shiftTapLocks = true,
+            qwertyCommaKey = false, qwertyPeriodKey = false, shiftTapLocks = true, symbolKeyCycle = true, languageKeyOnLeft = true,
+            qwertyBottomRow = com.kingzcheung.xime.ui.keyboard.QwertyBottomRowConfig.parse("language,space,symbols,numbers"),
         )
         changed.save(context)
         val read = KeyboardInputPreferences.read(context)

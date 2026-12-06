@@ -28,8 +28,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
@@ -146,6 +148,7 @@ internal fun PreeditEditorBar(
     onReplace: (String) -> Unit,
     preedit: String = session.text,
     inline: Boolean = false,
+    onCaretBounds: ((com.kingzcheung.xime.service.HardwareCursorAnchor?) -> Unit)? = null,
     /** 从哪儿长出来（见 [PreeditOrigin]）；null 时直接是原样。 */
     openFrom: PreeditOrigin? = null,
 ) {
@@ -205,6 +208,28 @@ internal fun PreeditEditorBar(
         }
     } }
     val content: @Composable (Dp) -> Unit = { width ->
+            val caretBoundsModifier = if (onCaretBounds == null) Modifier else {
+                val view = LocalView.current
+                var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                fun reportCaret() {
+                    val c = coordinates?.takeIf { it.isAttached }
+                    val result = layout?.takeIf { it.layoutInput.text.text == code }
+                    val anchor = if (c == null || result == null) null else {
+                        val rect = result.getCursorRect(displayCaret.coerceIn(0, code.length))
+                        val top = c.localToRoot(Offset(rect.left, rect.top))
+                        val bottom = c.localToRoot(Offset(rect.left, rect.bottom))
+                        val origin = IntArray(2).also(view::getLocationOnScreen)
+                        if (!top.x.isFinite() || !top.y.isFinite() || !bottom.x.isFinite() || !bottom.y.isFinite()) null else
+                            com.kingzcheung.xime.service.HardwareCursorAnchor(
+                                minOf(top.x, bottom.x) + origin[0], minOf(top.y, bottom.y) + origin[1],
+                                maxOf(top.x, bottom.x) + origin[0], maxOf(top.y, bottom.y) + origin[1])
+                    }
+                    onCaretBounds(anchor)
+                }
+                SideEffect { reportCaret() }
+                DisposableEffect(Unit) { onDispose { onCaretBounds(null) } }
+                Modifier.onGloballyPositioned { coordinates = it; reportCaret() }
+            }
             // 浮着时拼音和关闭键合成一整块底（和气泡一样一块），模糊也只垫这一块；放在键盘内时照旧两块。
             // 光晕的图层要在浮窗自己的组合里建，不能从外面带进来。
             // 长大途中：整行从原来那块的大小长到原样，内边距从 0 长到原样，底色、字号也跟着过渡；t=0 时整行就是原来那块。
@@ -229,6 +254,7 @@ internal fun PreeditEditorBar(
                     Text(code.withDrawnStrokes(stroke).withSeparatorRoom(), color = codeColor, inlineContent = strokeInlineContent(codeColor), fontSize = origin?.let { (it.fontSp + (PreeditStyle.FontSize.value - it.fontSp) * t).sp } ?: PreeditStyle.FontSize, maxLines = 1, softWrap = false,
                         onTextLayout = { layout = it }, modifier = Modifier.fillMaxWidth().horizontalScroll(scroll)
                             .testTag("preedit-editor-code")
+                            .then(caretBoundsModifier)
                             .semantics {
                                 editableText = AnnotatedString(session.text)
                                 textSelectionRange = TextRange(session.caret)

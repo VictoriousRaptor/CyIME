@@ -19,6 +19,8 @@ import java.security.MessageDigest
  */
 object InstallIntegrity {
 
+    internal const val WARNING_ENABLED = false
+
     /**
      * 作者发布用的签名证书 SHA-256。公开版、好友包、老人包、CI 构建都是这一把（2026-09-22 生成，永不更换，
      * 换了老用户就无法覆盖升级）。以后 F-Droid 等商店若用自己的密钥重签，把它的证书加到这里。

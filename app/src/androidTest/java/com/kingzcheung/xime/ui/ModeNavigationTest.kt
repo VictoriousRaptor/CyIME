@@ -100,7 +100,7 @@ class ModeNavigationTest {
         rule.onNodeWithText("7").performTouchInput { click() }
         rule.runOnIdle { assertEquals(listOf("+", "7"), keys) }
         save("balanced-number-$width")
-        tapAt(bounds(2))
+        tapAt(bounds(1))
         rule.onNodeWithText("qw").assertExists()
     }
 
@@ -228,15 +228,15 @@ class ModeNavigationTest {
         tapAt(first) // same physical coordinate -> text
         rule.runOnIdle { assertEquals(original, vm.keyboardState.value); assertTrue(vm.page.value is KeyboardPage.Main) }
         tapAt(second) // text -> numbers
-        label(1, "!@#"); label(2, label)
+        label(1, label); label(2, "!@#")
         assertNumericNavigationColumns()
         rule.onNodeWithText("1").performTouchInput { click() }
         save("$screenshot-numbers")
-        tapAt(bounds(2)) // numeric return shares the operator-column width
+        tapAt(bounds(1)) // numeric return shares the operator-column width
         rule.runOnIdle { assertEquals(original, vm.keyboardState.value); assertTrue(vm.page.value is KeyboardPage.Main) }
         tapAt(first); tapAt(second) // text -> symbols -> numbers
-        label(1, "!@#"); label(2, label)
-        tapAt(first) // numbers -> symbols
+        label(1, label); label(2, "!@#")
+        tapAt(bounds(2)) // numbers -> symbols
         label(1, label); label(2, "123")
         tapAt(first) // symbols -> text, never back to numbers
         rule.runOnIdle {
@@ -293,7 +293,7 @@ class ModeNavigationTest {
         rule.onNodeWithTag("handwriting-canvas", true).assertIsDisplayed()
         tapAt(second)
         assertNumericNavigationColumns()
-        tapAt(bounds(2))
+        tapAt(bounds(1))
         rule.onNodeWithTag("handwriting-canvas", true).assertIsDisplayed()
     }
 

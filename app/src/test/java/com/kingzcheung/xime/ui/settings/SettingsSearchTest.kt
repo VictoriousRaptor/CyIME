@@ -49,6 +49,12 @@ class SettingsSearchTest {
         }
     }
 
+    @Test fun bottomRowEditorIsReachableWithPreviousSettingNames() {
+        for (query in listOf("空格两侧的标点", "空格两侧标点", "地球键", "中英切换键", "语言切换")) {
+            assertTrue(query, searchSettings(query).any { it.target == SettingsRoutes.QwertyBottomRow })
+        }
+    }
+
     @Test fun candidateEmphasisIsSearchable() {
         for (name in listOf("太黑", "首选词", "候选字", "字重", "加粗")) assertTrue(name, "突出显示选中词" in titles(name))
         for (name in listOf("英文补全单词", "单词补全", "英文补全")) assertEquals(name, "英文补全建议", titles(name).first())
@@ -147,8 +153,8 @@ class SettingsSearchTest {
         assertTrue("触觉反馈模式" in titles("震动"))
         assertTrue("点按振动" in titles("震动强度"))
         assertTrue("点按振动" in titles("按键振动振幅"))
-        assertTrue("空格两侧的标点" in titles("拳角"))
-        assertTrue("空格两侧的标点" in titles("板角"))
+        assertTrue("26 键底栏" in titles("拳角"))
+        assertTrue("26 键底栏" in titles("板角"))
         assertTrue("靠边停靠" in titles("扶窗"))
         assertTrue("游戏直通" in titles("打游戏"))
         assertTrue("游戏直通" in titles("WASD"))
@@ -220,6 +226,13 @@ class SettingsSearchTest {
     @Test fun numberRowIsSearchable() {
         assertTrue("数字行" in titles("数字栏"))
         assertTrue("数字行" in titles("平板 一排数字"))
+        assertTrue("密码框自动数字行" in titles("密码框 数字行"))
+        assertTrue("密码框自动数字行" in titles("密码"))
+    }
+
+    @Test fun passwordLearningToggleIsSearchable() {
+        assertTrue("密码框临时关闭学习" in titles("密码框 学习"))
+        assertTrue("密码框临时关闭学习" in titles("密码框 记忆"))
     }
 
     /** 11-01 整理：新功能和用户自己的说法都能找到。 */

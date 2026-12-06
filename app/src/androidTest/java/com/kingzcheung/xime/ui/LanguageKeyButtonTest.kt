@@ -301,14 +301,14 @@ class LanguageKeyButtonTest {
             }
         }
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("mode-slot-2", useUnmergedTree = true).performTouchInput { down(center) }
+        rule.onNodeWithTag("mode-slot-1", useUnmergedTree = true).performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(350L)
         rule.onNodeWithTag("language-schema:second").assertDoesNotExist()
         rule.onNodeWithTag("language-schema:__xime_english").assertDoesNotExist()
-        rule.onNodeWithTag("mode-slot-2", useUnmergedTree = true).performTouchInput { cancel() }
+        rule.onNodeWithTag("mode-slot-1", useUnmergedTree = true).performTouchInput { cancel() }
         rule.runOnIdle { assertTrue(events.isEmpty()) }
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("mode-slot-2", useUnmergedTree = true).performTouchInput { down(center); up() }
+        rule.onNodeWithTag("mode-slot-1", useUnmergedTree = true).performTouchInput { down(center); up() }
         rule.runOnIdle { assertEquals(listOf("abc"), events) }
     }
 

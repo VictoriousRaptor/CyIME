@@ -41,6 +41,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
     override val minimumPauseMs get() = if (japanese) 1000 else super.minimumPauseMs
     override val hasRollingPreview get() = japanese
     override val lockedChinese get() = selection.recognitionLanguage == "zh"
+    override val checkXasrLanguagesAtStop get() = selection.mode == SpeechModelCatalog.SENSEVOICE_AUTO && selection.finalizerDir != null
     // Quiet speech validated by VAD must not be vetoed by a recent louder phrase's RMS.
     override val useEnergyPause get() = !japanese && !paraformer
     override val resetDetectorOnPause get() = paraformer
@@ -84,7 +85,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
             // With X-ASR finalizing whole sentences, SenseVoice loads only if something still asks for it.
             // Beside a streaming model it loads in the background (prepareRefinement), so the first words
             // do not wait for it: 2026-10-30, sherpa-onnx 1.13.8 on x86, SenseVoice int8 takes 1.2–2.2 s to load.
-            if (selection.secondDir != null && selection.finalizerDir == null) {
+            if (selection.secondDir != null && (selection.finalizerDir == null || checkXasrLanguagesAtStop)) {
                 if (japanese) punctuator = createSenseVoice(selection.secondDir)
                 else if (online == null) { if (ctcSenseVoice) ctc() else offline = createSenseVoice(selection.secondDir) }
             } else if (selection.finalizerDir != null && online == null && !japanese) {
@@ -248,6 +249,12 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
             "${(System.nanoTime() - loadingAt) / 1_000_000} ms")
     }
     override fun releaseRefinement(): Boolean {
+        if (checkXasrLanguagesAtStop) {
+            val loaded = finalizer ?: return false
+            loaded.release()
+            finalizer = null
+            return true
+        }
         if (japanese || selection.first == null || selection.secondDir == null) return false
         if (offline == null && finalizer == null && senseVoiceCtc == null) return false
         offline?.release(); offline = null
@@ -261,7 +268,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
     // 用户词（VoiceWords）：有词且 bpe.model 能导出 bpe.vocab 时改用束搜索 + 每次识别带热词。2026-11-15 合成语音
     // 测评（asr-lexicon-1115）：300 个用户词召回 137→197，对照句字错率 5.97→6.01、无误加，每句多约 25 ms。
     private fun createXasr(dir: File): OfflineRecognizer {
-        val words = if (selection.recognitionLanguage == "zh") VoiceWords.forFiles(filesDir) else emptyList()
+        val words = if (selection.recognitionLanguage == "zh" || checkXasrLanguagesAtStop) VoiceWords.forFiles(filesDir) else emptyList()
         val vocab = if (words.isEmpty()) null else File(dir, "bpe.model").takeIf { it.isFile }?.let { BpeVocab.fileFor(it, noBackupDir) }
         xasrHotwords = if (vocab != null) VoiceWords.transducerHotwords(words) else ""
         return OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = OfflineModelConfig(

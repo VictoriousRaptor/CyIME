@@ -23,6 +23,8 @@ import androidx.compose.material.icons.twotone.DataObject
 import androidx.compose.material.icons.twotone.RecordVoiceOver
 import androidx.compose.material.icons.twotone.Spellcheck
 import androidx.compose.material.icons.twotone.EmojiSymbols
+import androidx.compose.material.icons.twotone.SpaceBar
+import androidx.compose.material.icons.twotone.Language
 import androidx.compose.material.icons.twotone.EmojiEmotions
 import androidx.compose.material.icons.twotone.DashboardCustomize
 import androidx.compose.material.icons.twotone.ScreenRotation
@@ -153,6 +155,16 @@ private fun LayoutDisplayPage(
                     SettingsItem(Icons.TwoTone.EmojiSymbols, KEY_EDITOR_TITLE, "每个键的符号和滑动动作、角标怎么输入和显示、侧栏和数字行",
                         onClick = { openKeyEditor(context) }, showArrow = true)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    val input = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
+                    SettingsItem(Icons.TwoTone.Reorder, "26 键底栏", "调整符号、数字、语言和标点的顺序与显示",
+                        onClick = { onOpenLayout(SettingsRoutes.QwertyBottomRow) }, showArrow = true)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsToggleItem(SymbolsAndNumbersIcon, "合并符号和数字键",
+                        "主键盘用 ?123 打开上次返回前的页面，首次打开符号页。",
+                        checked = input.symbolKeyCycle, onCheckedChange = {
+                            input.copy(symbolKeyCycle = it).save(context)
+                        })
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     var punctuationCandidate by remember {
                         mutableStateOf(SettingsPreferences.isPunctuationCommitsCandidateEnabled(context))
                     }
@@ -197,6 +209,22 @@ private fun LayoutDisplayPage(
                         checked = enterSends, onCheckedChange = {
                             enterSends = it; SettingsPreferences.setEnterSendsEnabled(context, it)
                         })
+                })
+            }
+            if (page == null) item {
+                val input = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
+                SettingsSection(title = "其他布局底栏", content = {
+                    SettingsToggleItem(Icons.TwoTone.Language, "其他布局语言键放左侧",
+                        "26 键请在「26 键底栏」调整。其他布局将语言键放到数字键或合并按钮右侧。",
+                        checked = input.languageKeyOnLeft, onCheckedChange = { input.copy(languageKeyOnLeft = it).save(context) })
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsToggleItem(Icons.TwoTone.SpaceBar, "其他字母布局逗号键",
+                        "14 键等其他字母布局在空格左侧显示逗号；关闭后空格加宽。26 键单独设置。",
+                        checked = input.qwertyCommaKey, onCheckedChange = { input.copy(qwertyCommaKey = it).save(context) })
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsToggleItem(Icons.TwoTone.SpaceBar, "其他字母布局句号键",
+                        "14 键等其他字母布局在空格右侧显示句号；关闭后空格加宽。26 键单独设置。",
+                        checked = input.qwertyPeriodKey, onCheckedChange = { input.copy(qwertyPeriodKey = it).save(context) })
                 })
             }
             if (page == null) item {
@@ -306,8 +334,15 @@ private fun LayoutDisplayPage(
                             com.kingzcheung.xime.ui.keyboard.SideSymbolTarget.NUMBER_ROW) },
                         showArrow = true)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    // 数字行和字母一样高（#444，默认关）：只在数字行开着时显示。
-                    if (numberRow) {
+                    // 密码框自动数字行（默认开）：在密码输入框使用 26 键时自动弹出数字行，离开后恢复。
+                    SettingsToggleItem(Icons.TwoTone.Dialpad, "密码框自动数字行",
+                        "在密码输入框使用 26 键时自动弹出数字行",
+                        checked = numberRowPrefs.passwordAutoNumberRow,
+                        onCheckedChange = { SettingsPreferences.setPasswordAutoNumberRowEnabled(context, it) },
+                        lockMessage = if (numberRow) "数字行开着时不需要" else null)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    // 数字行和字母一样高（#444，默认关）：全局数字行或密码框自动数字行开着时显示。
+                    if (numberRow || numberRowPrefs.passwordAutoNumberRow) {
                         SettingsToggleItem(Icons.TwoTone.FormatListNumbered, "数字行和字母一样高",
                             "关着时数字行矮一点。键盘总高不变",
                             checked = numberRowPrefs.numberRowFullHeight,

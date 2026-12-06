@@ -15,6 +15,18 @@ internal object NineGridFrame {
     const val BOTTOM_MODE = 0.8f
     const val BOTTOM_SPACE = 1.8f
     const val BOTTOM_LANGUAGE = 0.8f
+    fun spaceWeight(cycle: Boolean) = BOTTOM_SPACE + if (cycle) BOTTOM_MODE else 0f
+
+    const val NUMBER_COMMA = 0.5f
+    private const val NUMBER_DIGIT = MAIN / 3
+    private const val MERGED_NUMBER_DOT = 0.7f
+    // 0 与中间一列数字等宽对齐，回车占满小数点右边的空间。
+    fun numberModeWeight(merged: Boolean) =
+        if (merged) (SIDE + NUMBER_DIGIT - NUMBER_COMMA) / 2 else BOTTOM_MODE
+    fun numberDotWeight(merged: Boolean) = if (merged) MERGED_NUMBER_DOT else ACTION
+    fun numberZeroWeight(merged: Boolean) = if (merged) NUMBER_DIGIT else MAIN - 2 * BOTTOM_MODE
+    fun numberEnterWeight(merged: Boolean) = if (merged) NUMBER_DIGIT + ACTION - MERGED_NUMBER_DOT else ACTION
+
     /** 左栏符号面板一屏放几格，多出的上下滑。 */
     const val SIDE_VISIBLE_SLOTS = 4
 }
@@ -31,8 +43,12 @@ internal object HandwritingFrame {
     val sideKeyFraction: Float get() = bottom.enter / bottom.total
 
     /** 底排从左到右：!@#、123、全屏（全屏时是收起，占 26 键标点键的位置）、空格、语言、回车。 */
-    fun bottomKeys(expanded: Boolean): List<Pair<String, Float>> = listOf(
-        "symbol" to bottom.mode, "number" to bottom.mode,
+    fun bottomKeys(expanded: Boolean, cycle: Boolean = false, languageOnLeft: Boolean = false) = listOfNotNull(
+        "symbol" to bottom.mode,
+        ("number" to bottom.mode).takeUnless { cycle },
+        ("ime_switch" to bottom.language).takeIf { languageOnLeft },
         (if (expanded) "collapse" else "expand") to bottom.punctuation,
-        "space" to bottom.space, "ime_switch" to bottom.language, "enter" to bottom.enter)
+        "space" to (bottom.space + if (cycle) bottom.mode else 0f),
+        ("ime_switch" to bottom.language).takeUnless { languageOnLeft },
+        "enter" to bottom.enter)
 }

@@ -3,6 +3,7 @@ package com.kingzcheung.xime.ui.keyboard
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -21,8 +22,23 @@ internal fun numberRowHeightWeight(fullHeight: Boolean): Float = if (fullHeight)
 /** 分体中缝按行登记位置（[SplitGapSpacer]）；字母行用 0-3，数字行用一个不会撞上的行号。 */
 internal const val NUMBER_ROW_SPLIT_ROW = 9
 
-/** 这张字母键盘要不要数字行：注音（大千）首排本身就是数字位，不再加。 */
-internal fun numberRowShown(setting: Boolean, zhuyin: Boolean): Boolean = setting && !zhuyin
+/**
+ * 共享判断入口：先排除注音，再判断全局开关或密码框 26 键自动弹出（惰性读取 [isHoneycomb]）。
+ */
+internal fun numberRowShown(
+    prefs: KeyboardInputPreferences,
+    layoutKind: com.kingzcheung.xime.settings.LayoutKind,
+    isAsciiMode: Boolean,
+    passwordNumberRowField: Boolean,
+    isHoneycomb: () -> Boolean,
+): Boolean {
+    if (!isAsciiMode && layoutKind == com.kingzcheung.xime.settings.LayoutKind.ZHUYIN) return false
+    if (prefs.numberRow) return true
+    return passwordNumberRowField &&
+        prefs.passwordAutoNumberRow &&
+        layoutKind == com.kingzcheung.xime.settings.LayoutKind.ALPHABETIC &&
+        !isHoneycomb()
+}
 
 /** 分体时左半的键数：一半归左手，单数时多出的一个给右手；不分体或只有一个键时 -1。 */
 internal fun numberRowSplitAt(count: Int, split: Boolean): Int = if (split && count >= 2) count / 2 else -1
@@ -45,6 +61,20 @@ private val NUMBER_SHIFT_SYMBOLS = "1234567890".zip("!@#$%^&*()").associate { (d
 internal fun numberRowShiftSymbol(key: String): String? = NUMBER_SHIFT_SYMBOLS[key]
 
 /**
+ * Shift 切换到大写模式（单次、锁定、按住）时，数字键的键帽与点按输入切换为上方对应的特殊符号（1→! … 0→)）；
+ * 自己加进数字行的符号或短语保持原样。
+ */
+internal fun numberRowKeyText(key: String, shifted: Boolean): String =
+    if (shifted) numberRowShiftSymbol(key) ?: key else key
+
+/**
+ * 上滑、下滑数字键输出的字符：非大写时输入 [numberRowShiftSymbol]，大写模式时反向输入原数字 [key]；
+ * 自己加进数字行的符号或短语返回 null。
+ */
+internal fun numberRowSwipeSymbol(key: String, shifted: Boolean): String? =
+    numberRowShiftSymbol(key)?.let { if (shifted) key else it }
+
+/**
  * 数字键长按出的分数：每个键出自己的「几分之一」，2 → ½，3 → ⅓，……，8 → ⅛（用户 11-15「长按直接弹出菜单 1/2 1/3 1/4 …… 1/8」）；
  * 9、0 照同一条规则出 ⅑、⅒，1 没有一分之一，不弹。
  * 11-16 起曾把 ½…⅛ 整串挂在每个数字键上，长按 7 默认出 ½（用户 12-01「为什么长按 7 能出来 2 分之 1、3 分之 1」）。
@@ -58,9 +88,10 @@ internal fun numberRowLongPressItems(key: String): List<String>? = NUMBER_ROW_FR
 
 /**
  * 数字行的一排键：点按把键上写的原样上屏（[onInput]，和字母键上角标的数字同一条路，不按序号选候选）；
+ * Shift 切换到大写模式时，数字键切换为上方对应的特殊符号（[numberRowKeyText]）；
  * 打着中文时先上屏高亮的候选再接数字（11-21，见 ImeTextCommit.literalSubmission）。
  * 键上不画角标（用户 11-15）；数字键长按弹出 [numberRowLongPressItems]，挪到哪格松手输入哪格，
- * 按多久和「长按输入」设的一样。上滑、下滑照旧输入 [numberRowShiftSymbol]，只是不画出来。
+ * 按多久和「长按输入」设的一样。上滑、下滑在非大写时输入 [numberRowShiftSymbol]，大写时输入原数字 [key]，只是不画出来。
  */
 @Composable
 internal fun NumberKeyRow(
@@ -78,20 +109,27 @@ internal fun NumberKeyRow(
     modifier: Modifier = Modifier,
     /** 长按菜单和按键气泡画在键盘上（[KeyboardLayout] 的 processSwipeState）；null 时不画。 */
     onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
+    /** Shift 处于大写模式（单次/锁定/按住）时，数字键切换为上方对应特殊符号（1→! … 0→)）。 */
+    shifted: Boolean = false,
+    /** 快速连按早于重组时读取实时 Shift 状态；默认跟随 [shifted]。 */
+    isShiftedNow: () -> Boolean = { shifted },
 ) {
     val longPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs
-    val spans = numberRowSpans(keys.size, splitAt)
+    val spans = remember(keys.size, splitAt) { numberRowSpans(keys.size, splitAt) }
     Row(modifier.fillMaxWidth().testTag("number-row")) {
         keys.forEachIndexed { index, key ->
             if (index == splitAt) SplitGapSpacer(NUMBER_ROW_SPLIT_ROW, splitGap)
             val shift = numberRowShiftSymbol(key)
-            val commitShift: ((String) -> Unit)? = shift?.let { symbol -> { _: String -> onInput(symbol) } }
+            val displayText = if (shifted && shift != null) shift else key
+            val commitSwipe: ((String) -> Unit)? = if (shift != null) {
+                { _: String -> onInput(if (isShiftedNow()) key else shift) }
+            } else null
             SwipeableKeyButton(
-                text = key,
+                text = displayText,
                 isTypingKey = key.singleOrNull()?.isDigit() == true,
-                onClick = { onInput(key) },
-                onSwipe = commitShift,
-                onSwipeDown = commitShift,
+                onClick = { onInput(numberRowKeyText(key, isShiftedNow())) },
+                onSwipe = commitSwipe,
+                onSwipeDown = commitSwipe,
                 longPressItems = numberRowLongPressItems(key),
                 onLongPressSelect = onInput,
                 longPressTimeoutMillis = longPressMs,

@@ -70,7 +70,7 @@ internal fun numberPadRows(top789: Boolean): List<List<String>> = if (top789) NU
 private val NUMBER_PAD_ROWS = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"))
 private val NUMBER_PAD_ROWS_789 = NUMBER_PAD_ROWS.reversed()
 
-/** Numeric keypad; slot one opens symbols, slot two returns to the original text mode. */
+/** Numeric keypad with return and symbol navigation. */
 @Composable
 fun NumberKeyboardLayout(
     onKeyPress: (String) -> Unit,
@@ -213,7 +213,8 @@ private fun NumberRows(
     specialKeyTextColor: Color = Color.White,
     enterKeyText: String = "确定",
 ) {
-    val modeWeight = NineGridFrame.BOTTOM_MODE
+    val prefs = LocalKeyboardInputPreferences.current
+    val merged = prefs.symbolKeyCycle
     // 左栏符号和数字键同一个字号（用户 11-18：符号和按键字号不一样）。
     val symFontSize = if (compactMode) 16.sp else KeyboardKeyMetrics.LabelSize
     val keyFontSize = if (compactMode) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified
@@ -245,6 +246,17 @@ private fun NumberRows(
                 }
             }
             Column(Modifier.weight(NineGridFrame.ACTION).fillMaxHeight().testTag("number-actions")) {
+                // 表情在工具栏里已有入口；这里放邮箱、@人常用的 @，和小数点一样是直接上屏的字符键。
+                KeyButton(text = "@", onClick = { onKeyPress("@") },
+                    backgroundColor = keyBackgroundColor, textColor = keyTextColor,
+                    modifier = Modifier.weight(1f).testTag("number-at-key"), onPress = { onKeyPressDown?.invoke("@") },
+                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
+                    shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
+                SpaceKeyButton(schemaName = "空格", onClick = { onKeyPress("space") },
+                    backgroundColor = keyBackgroundColor, textColor = keyTextColor,
+                    modifier = Modifier.weight(1f), onPress = { onKeyPressDown?.invoke("space") },
+                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
+                    shadowShapeRadius = shadowShapeRadius, fontSize = ctrlFontSize)
                 SwipeableIconKeyButton(
                     icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
                     onClick = { onKeyPress("delete") }, backgroundColor = specialKeyBackgroundColor,
@@ -259,32 +271,34 @@ private fun NumberRows(
                     onSwipeStateChange = onSwipeStateChange,
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
                     shadowShapeRadius = shadowShapeRadius)
-                SpaceKeyButton(schemaName = "空格", onClick = { onKeyPress("space") },
-                    backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                    modifier = Modifier.weight(1f), onPress = { onKeyPressDown?.invoke("space") },
-                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
-                    shadowShapeRadius = shadowShapeRadius, fontSize = ctrlFontSize)
-                // 表情在工具栏里已有入口；这里放邮箱、@人常用的 @，和小数点一样是直接上屏的字符键。
-                KeyButton(text = "@", onClick = { onKeyPress("@") },
-                    backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                    modifier = Modifier.weight(1f).testTag("number-at-key"), onPress = { onKeyPressDown?.invoke("@") },
-                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
-                    shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f)) {
-            // 分体九键只留「符」：「返回」回九键没用（九键就在旁边那半），0 补上它的宽（[LocalT9SplitHalf]）。
-            val modeSlots = if (LocalT9SplitHalf.current) listOf(1)
-                else com.kingzcheung.xime.keyboard.modeSlotOrder(LocalKeyboardInputPreferences.current.swapModeKeys)
-            for (slot in modeSlots)
+            // 分体九键只留「符」（slot 2）：「返回」回九键没用（九键就在旁边那半），0 补上它的宽（[LocalT9SplitHalf]）。
+            val splitHalf = LocalT9SplitHalf.current
+            val splitMerged = !splitHalf && merged
+            val modeSlots = if (splitHalf) listOf(2) else listOf(1, 2)
+            val bottomModeWeight = if (splitHalf) NineGridFrame.BOTTOM_MODE else NineGridFrame.numberModeWeight(splitMerged)
+            val zeroWeight = if (splitHalf) NineGridFrame.MAIN - modeSlots.size * bottomModeWeight else NineGridFrame.numberZeroWeight(splitMerged)
+            val dotWeight = if (splitHalf) NineGridFrame.ACTION else NineGridFrame.numberDotWeight(splitMerged)
+            val enterWeight = if (splitHalf) NineGridFrame.ACTION else NineGridFrame.numberEnterWeight(splitMerged)
+            for (slot in modeSlots) {
+                val special = !splitMerged || slot == 1
                 KeyboardModeKey(slot = slot, page = KeyboardInputPage.NUMBERS,
-                onKeyPress = onKeyPress, backgroundColor = specialKeyBackgroundColor,
-                textColor = specialKeyTextColor, modifier = Modifier.weight(modeWeight),
-                onKeyPressDown = onKeyPressDown, shadowEnabled = shadowEnabled,
-                shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
+                    onKeyPress = onKeyPress, backgroundColor = if (special) specialKeyBackgroundColor else keyBackgroundColor,
+                    textColor = if (special) specialKeyTextColor else keyTextColor,
+                    modifier = Modifier.weight(bottomModeWeight),
+                    onKeyPressDown = onKeyPressDown, shadowEnabled = shadowEnabled,
+                    shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
+                if (splitMerged && slot == 1) KeyButton(text = ",", onClick = { onKeyPress(",") },
+                    backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
+                    modifier = Modifier.weight(NineGridFrame.NUMBER_COMMA).testTag("number-comma-key"),
+                    onPress = { onKeyPressDown?.invoke(",") }, shadowEnabled = shadowEnabled,
+                    shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
+            }
             KeyButton(text = "0", isTypingKey = true, onClick = { onKeyPress("0") },
                 backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                modifier = Modifier.weight(NineGridFrame.MAIN - modeSlots.size * modeWeight).testTag("number-zero"), onPress = { onKeyPressDown?.invoke("0") },
+                modifier = Modifier.weight(zeroWeight).testTag("number-zero"), onPress = { onKeyPressDown?.invoke("0") },
                 shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
                 shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
             // 点键上角标「:」（用户 11-09：IP 后面接端口 192.168.1.1:8080）。和空格两侧标点键同一个「底排标点固定上滑」：
@@ -292,7 +306,7 @@ private fun NumberRows(
             val bottomSwipeUp = LocalKeyboardInputPreferences.current.bottomPunctuationSwipeUp
             SwipeableKeyButton(text = ".", onClick = { onKeyPress(".") },
                 backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                modifier = Modifier.weight(NineGridFrame.ACTION).testTag("number-dot-key"), onPress = { onKeyPressDown?.invoke(".") },
+                modifier = Modifier.weight(dotWeight).testTag("number-dot-key"), onPress = { onKeyPressDown?.invoke(".") },
                 swipeText = NUMBER_DOT_ALTERNATE, symbolInputText = NUMBER_DOT_ALTERNATE,
                 onSwipe = { onKeyPress(NUMBER_DOT_ALTERNATE) }, onSwipeStateChange = onSwipeStateChange,
                 followSymbolSwipeDirection = !bottomSwipeUp, keepSymbolSwipeOnLongPress = bottomSwipeUp,
@@ -300,7 +314,7 @@ private fun NumberRows(
                 shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
             ActionKeyButton(text = enterKeyText, onClick = { onKeyPress("enter") },
                 backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
-                modifier = Modifier.weight(NineGridFrame.ACTION), onPress = { onKeyPressDown?.invoke("enter") },
+                modifier = Modifier.weight(enterWeight).testTag("number-enter-key"), onPress = { onKeyPressDown?.invoke("enter") },
                 shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
                 shadowShapeRadius = shadowShapeRadius, fontSize = ctrlFontSize)
         }

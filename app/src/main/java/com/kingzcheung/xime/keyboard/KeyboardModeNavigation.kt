@@ -1,25 +1,32 @@
 package com.kingzcheung.xime.keyboard
 
-/** Two fixed slots: symbols at the left edge, numbers immediately beside them. */
+/** Input pages share the same navigation, independently of language and text layout. */
 enum class KeyboardInputPage { TEXT, SYMBOLS, NUMBERS }
 
 data class KeyboardModeTarget(val label: String, val action: String)
 
-fun modeSlotTarget(page: KeyboardInputPage, slot: Int, textLabel: String): KeyboardModeTarget {
+fun modeSlotTarget(page: KeyboardInputPage, slot: Int, textLabel: String, cycleEnabled: Boolean = false): KeyboardModeTarget {
+    if (cycleEnabled && page == KeyboardInputPage.TEXT) {
+        require(slot == 1)
+        return KeyboardModeTarget("?123", "symbol")
+    }
     require(slot in 1..2)
     return when {
-        slot == 1 && page == KeyboardInputPage.SYMBOLS -> KeyboardModeTarget(textLabel, "abc")
-        slot == 1 -> KeyboardModeTarget("!@#", "symbol")
-        page == KeyboardInputPage.NUMBERS -> KeyboardModeTarget(textLabel, "abc")
+        slot == 1 && page != KeyboardInputPage.TEXT -> KeyboardModeTarget(textLabel, "abc")
+        slot == 1 || page == KeyboardInputPage.NUMBERS -> KeyboardModeTarget("!@#", "symbol")
         else -> KeyboardModeTarget("123", "number")
     }
 }
 
 /**
- * 两个模式键从左往右的排法：默认 !@# 在左、123 在右；开了「123 和 !@# 对调」（#499，默认关）就反过来。
- * 主键盘、符号页、数字页同一个排法，所以点哪个键进去，返回键就在同一个位置。
+ * 主键盘模式键的顺序：默认 !@# 在左、123 在右，支持对调或合并。
+ * 符号和数字页固定从左侧返回，另一个键切换到对方页面。
  */
-fun modeSlotOrder(swapped: Boolean): List<Int> = if (swapped) listOf(2, 1) else listOf(1, 2)
+fun modeSlotOrder(swapped: Boolean, cycleEnabled: Boolean = false): List<Int> = when {
+    cycleEnabled -> listOf(1)
+    swapped -> listOf(2, 1)
+    else -> listOf(1, 2)
+}
 
 /** Secondary pages never become the text destination, including nested tool overlays. */
 fun KeyboardPage.textMainType(): MainType = when (this) {

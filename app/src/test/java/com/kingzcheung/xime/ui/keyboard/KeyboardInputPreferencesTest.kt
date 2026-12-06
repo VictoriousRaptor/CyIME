@@ -18,6 +18,58 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
 class KeyboardInputPreferencesTest {
+    @Test fun `magnifier defaults on and its switch preserves width and cursor behavior`() {
+        val before = KeyboardInputPreferences.read(context)
+        assertEquals(true, before.cursorMagnifierEnabled)
+        assertEquals(70f, before.cursorMagnifierWidthDp, 0f)
+        assertTrue(KeyboardInputPreferences.CURSOR_MAGNIFIER_ENABLED_KEY in KeyboardInputPreferences.watchedKeys)
+        assertTrue(KeyboardInputPreferences.CURSOR_MAGNIFIER_WIDTH_KEY in KeyboardInputPreferences.watchedKeys)
+        for (enabled in listOf(false, true)) {
+            before.copy(cursorMagnifierEnabled = enabled, cursorMagnifierWidthDp = 150f).save(context)
+            val restored = KeyboardInputPreferences.read(context)
+            assertEquals(enabled, restored.cursorMagnifierEnabled)
+            assertEquals(150f, restored.cursorMagnifierWidthDp, 0f)
+            assertEquals(before, restored.copy(cursorMagnifierEnabled = true, cursorMagnifierWidthDp = 70f))
+        }
+    }
+
+    @Test fun `magnifier widths persist every slider step and reject invalid widths`() {
+        for (width in 50..200 step 10) {
+            KeyboardInputPreferences(cursorMagnifierWidthDp = width.toFloat()).save(context)
+            assertEquals(width.toFloat(), KeyboardInputPreferences.read(context).cursorMagnifierWidthDp, 0f)
+        }
+        for ((stored, expected) in listOf(Float.NaN to 70f, Float.POSITIVE_INFINITY to 70f,
+            Float.NEGATIVE_INFINITY to 70f, -1f to 50f, 10f to 50f, 280f to 200f,
+            480f to 200f, 1000f to 200f, 55f to 60f, 155f to 160f)) {
+            values[KeyboardInputPreferences.CURSOR_MAGNIFIER_WIDTH_KEY] = stored
+            assertEquals(expected, KeyboardInputPreferences.read(context).cursorMagnifierWidthDp, 0f)
+            KeyboardInputPreferences(cursorMagnifierWidthDp = stored).save(context)
+            assertEquals(expected, values[KeyboardInputPreferences.CURSOR_MAGNIFIER_WIDTH_KEY] as Float, 0f)
+        }
+    }
+
+    @Test fun `26 key bottom row persists independently and is watched for immediate updates`() {
+        val config = QwertyBottomRowConfig.parse("language,space,symbols,numbers")
+        KeyboardInputPreferences.read(context).copy(qwertyBottomRow = config,
+            languageKeyOnLeft = true, qwertyCommaKey = false, qwertyPeriodKey = false).save(context)
+        assertEquals(config, KeyboardInputPreferences.read(context).qwertyBottomRow)
+        assertTrue(QwertyBottomRowConfig.PREF_KEY in KeyboardInputPreferences.watchedKeys)
+        KeyboardInputPreferences.read(context).copy(symbolKeyCycle = true, languageKeyOnLeft = false).save(context)
+        assertEquals(config, KeyboardInputPreferences.read(context).qwertyBottomRow)
+    }
+
+    @Test fun `symbol key cycle defaults off and persists without changing gestures or other settings`() {
+        val before = KeyboardInputPreferences.read(context)
+        assertEquals(false, before.symbolKeyCycle)
+        assertTrue(KeyboardInputPreferences.SYMBOL_KEY_CYCLE_KEY in KeyboardInputPreferences.watchedKeys)
+        for (enabled in listOf(true, false)) {
+            before.copy(symbolKeyCycle = enabled).save(context)
+            val after = KeyboardInputPreferences.read(context)
+            assertEquals(enabled, after.symbolKeyCycle)
+            assertEquals(before, after.copy(symbolKeyCycle = false))
+        }
+    }
+
     @Test fun `kana hints persist independently of symbol direction and cursor gestures`() {
         val before = KeyboardInputPreferences.read(context)
         assertEquals(false, before.kanaDirectionHints)

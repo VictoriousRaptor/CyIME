@@ -285,6 +285,7 @@ private fun SlotRail(count: Int, canGrow: Boolean, fillWhenFew: Boolean, modifie
 /** 九键、笔画键盘：左栏 | 主键区 | 右栏，比例同 [NineGridFrame]。 */
 @Composable
 private fun NineGridSketch(target: SideSymbolTarget, count: Int, canGrow: Boolean, cell: @Composable (Int, Modifier) -> Unit) {
+    val prefs = rememberKeyboardInputPreferences()
     val stroke = target == SideSymbolTarget.STROKE
     val mainRows = if (stroke) strokeMainLabels().chunked(3)
         else listOf(listOf("分词", "ABC", "DEF"), listOf("GHI", "JKL", "MNO"), listOf("PQRS", "TUV", "WXYZ"))
@@ -292,7 +293,7 @@ private fun NineGridSketch(target: SideSymbolTarget, count: Int, canGrow: Boolea
         Column(Modifier.weight(NineGridFrame.SIDE).fillMaxHeight()) {
             SlotRail(count, canGrow, fillWhenFew = stroke,
                 modifier = Modifier.fillMaxWidth().weight(NineGridFrame.SIDE_PANEL_ROWS), cell = cell)
-            FixedKey(modeSlotTarget(KeyboardInputPage.TEXT, 1, LocalTextModeLabel.current).label,
+            FixedKey(modeSlotTarget(KeyboardInputPage.TEXT, 1, LocalTextModeLabel.current, prefs.symbolKeyCycle).label,
                 Modifier.fillMaxWidth().weight(1f))
         }
         Column(Modifier.weight(NineGridFrame.MAIN).fillMaxHeight()) {
@@ -300,10 +301,11 @@ private fun NineGridSketch(target: SideSymbolTarget, count: Int, canGrow: Boolea
                 Row(Modifier.fillMaxWidth().weight(1f)) { row.forEach { FixedKey(it, Modifier.weight(1f).fillMaxHeight()) } }
             }
             Row(Modifier.fillMaxWidth().weight(1f)) {
-                FixedKey(modeSlotTarget(KeyboardInputPage.TEXT, 2, LocalTextModeLabel.current).label,
+                if (!prefs.symbolKeyCycle) FixedKey(modeSlotTarget(KeyboardInputPage.TEXT, 2, LocalTextModeLabel.current).label,
                     Modifier.weight(NineGridFrame.BOTTOM_MODE).fillMaxHeight())
-                FixedKey("空格", Modifier.weight(NineGridFrame.BOTTOM_SPACE).fillMaxHeight())
-                FixedKey("语言", Modifier.weight(NineGridFrame.BOTTOM_LANGUAGE).fillMaxHeight())
+                if (prefs.languageKeyOnLeft) FixedKey("语言", Modifier.weight(NineGridFrame.BOTTOM_LANGUAGE).fillMaxHeight())
+                FixedKey("空格", Modifier.weight(NineGridFrame.spaceWeight(prefs.symbolKeyCycle)).fillMaxHeight())
+                if (!prefs.languageKeyOnLeft) FixedKey("语言", Modifier.weight(NineGridFrame.BOTTOM_LANGUAGE).fillMaxHeight())
             }
         }
         Column(Modifier.weight(NineGridFrame.ACTION).fillMaxHeight()) {
@@ -315,8 +317,10 @@ private fun NineGridSketch(target: SideSymbolTarget, count: Int, canGrow: Boolea
 /** 数字键盘：左栏占上面三排，底下一整排；比例同 [NineGridFrame]。 */
 @Composable
 private fun NumberSketch(count: Int, cell: @Composable (Int, Modifier) -> Unit) {
+    val prefs = rememberKeyboardInputPreferences()
+    val merged = prefs.symbolKeyCycle
     val text = LocalTextModeLabel.current
-    val digitRows = numberPadRows(rememberKeyboardInputPreferences().numberPadTop789)
+    val digitRows = numberPadRows(prefs.numberPadTop789)
     Column(Modifier.fillMaxWidth().height(SketchRow * 4).testTag("side-symbol-sketch:number")) {
         Row(Modifier.fillMaxWidth().weight(3f)) {
             SlotRail(count, canGrow = true, fillWhenFew = false,
@@ -327,15 +331,18 @@ private fun NumberSketch(count: Int, cell: @Composable (Int, Modifier) -> Unit) 
                 }
             }
             Column(Modifier.weight(NineGridFrame.ACTION).fillMaxHeight()) {
-                listOf("删除", "空格", "@").forEach { FixedKey(it, Modifier.fillMaxWidth().weight(1f)) }
+                listOf("@", "空格", "删除").forEach { FixedKey(it, Modifier.fillMaxWidth().weight(1f)) }
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f)) {
-            for (slot in 1..2) FixedKey(modeSlotTarget(KeyboardInputPage.NUMBERS, slot, text).label,
-                Modifier.weight(NineGridFrame.BOTTOM_MODE).fillMaxHeight())
-            FixedKey("0", Modifier.weight(NineGridFrame.MAIN - 2 * NineGridFrame.BOTTOM_MODE).fillMaxHeight())
-            FixedKey(".", Modifier.weight(NineGridFrame.ACTION).fillMaxHeight())
-            FixedKey("确定", Modifier.weight(NineGridFrame.ACTION).fillMaxHeight())
+            for (slot in 1..2) {
+                FixedKey(modeSlotTarget(KeyboardInputPage.NUMBERS, slot, text).label,
+                    Modifier.weight(NineGridFrame.numberModeWeight(merged)).fillMaxHeight())
+                if (merged && slot == 1) FixedKey(",", Modifier.weight(NineGridFrame.NUMBER_COMMA).fillMaxHeight())
+            }
+            FixedKey("0", Modifier.weight(NineGridFrame.numberZeroWeight(merged)).fillMaxHeight())
+            FixedKey(".", Modifier.weight(NineGridFrame.numberDotWeight(merged)).fillMaxHeight())
+            FixedKey("确定", Modifier.weight(NineGridFrame.numberEnterWeight(merged)).fillMaxHeight())
         }
     }
 }
@@ -352,8 +359,9 @@ private fun HandwritingPad(label: String, modifier: Modifier) {
 @Composable
 private fun HandwritingBottomRow(expanded: Boolean, height: Dp) {
     Row(Modifier.fillMaxWidth().height(height)) {
-        HandwritingFrame.bottomKeys(expanded).forEach { (action, weight) ->
-            FixedKey(sketchLabel(action), Modifier.weight(weight).fillMaxHeight())
+        val prefs = rememberKeyboardInputPreferences()
+        HandwritingFrame.bottomKeys(expanded, prefs.symbolKeyCycle, prefs.languageKeyOnLeft).forEach { (action, weight) ->
+            FixedKey(if (action == "symbol" && prefs.symbolKeyCycle) modeSlotTarget(KeyboardInputPage.TEXT, 1, LocalTextModeLabel.current, true).label else sketchLabel(action), Modifier.weight(weight).fillMaxHeight())
         }
     }
 }
