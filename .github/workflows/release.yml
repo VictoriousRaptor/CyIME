@@ -305,6 +305,9 @@ jobs:
           PY
           chmod +x gradlew
 
+      - name: Prepare handwriting model index for coverage gate
+        run: python3 scripts/prepare-bundled-models.py --models ochwpro
+
       - name: Compile ARM64 release from source
         run: |
           bash scripts/ci-gradle.sh :app:assembleRelease -I scripts/phone-release-abi.gradle \
