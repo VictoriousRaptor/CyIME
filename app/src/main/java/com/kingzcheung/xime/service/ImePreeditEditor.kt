@@ -32,7 +32,7 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
             val input = snapshot.getOrNull(0).orEmpty()
             val confirmed = snapshot.getOrNull(2)?.toIntOrNull()?.coerceIn(0, input.length) ?: 0
             val t9 = isT9Schema(state.currentSchemaId)
-            val rawText = if (t9) snapshot.getOrNull(4).orEmpty() else input.drop(confirmed)
+            val rawText = if (t9) t9EditReading(state.currentSchemaId, input, snapshot.getOrNull(4).orEmpty()) else input.drop(confirmed)
             val semicolon = !t9 && PinyinEditBuffer.keepsSemicolon(state.currentSchemaId)
             // 笔画编码里的通配符 * 是编码，留着（打开编辑条不能把它删掉）。
             val wildcard = !t9 && PinyinEditBuffer.isStrokeCode(state.currentSchemaId)
@@ -41,14 +41,15 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
                 !(semicolon && it == ';') && !(wildcard && it == '*') }
             val prefix = if (t9) service.t9PartialSegments.joinToString("") { it.text }
                 else snapshot.getOrNull(3).orEmpty()
-            val display = PinyinEditDisplay(normalized, snapshot.getOrNull(4).orEmpty().removePrefix(prefix).trim(), t9, isMerged14 = com.kingzcheung.xime.settings.InputProfiles.describe(state.currentSchemaId).layout == com.kingzcheung.xime.settings.InputLayout.MERGED14, groups = com.kingzcheung.xime.settings.CustomKeyboardLayouts.forSchema(state.currentSchemaId)?.rows?.flatten() ?: if (com.kingzcheung.xime.settings.InputProfiles.describe(state.currentSchemaId).layout == com.kingzcheung.xime.settings.InputLayout.MERGED14) com.kingzcheung.xime.rime.merged14Groups else emptyList())
+            val shownReading = snapshot.getOrNull(4).orEmpty().removePrefix(prefix).trim()
+            val display = PinyinEditDisplay(normalized, if (t9) t9EditReading(state.currentSchemaId, input, shownReading) else shownReading, t9, includeAutomaticBoundaries = !t9, isMerged14 = com.kingzcheung.xime.settings.InputProfiles.describe(state.currentSchemaId).layout == com.kingzcheung.xime.settings.InputLayout.MERGED14, groups = com.kingzcheung.xime.settings.CustomKeyboardLayouts.forSchema(state.currentSchemaId)?.rows?.flatten() ?: if (com.kingzcheung.xime.settings.InputProfiles.describe(state.currentSchemaId).layout == com.kingzcheung.xime.settings.InputLayout.MERGED14) com.kingzcheung.xime.rime.merged14Groups else emptyList())
             val text = display.text
             // Keep the visible separators in the editor buffer. Merely opening/moving
             // does not rewrite Rime or lock a nine-key translation; a real edit does.
             val session = if (input.isEmpty() || text.isEmpty() || unsupportedCode) null
             else PinyinEditSession(state.inputSessionId, state.currentSchemaId, input,
                 if (t9) "" else input.take(confirmed), prefix, text,
-                if (t9) com.kingzcheung.xime.rime.offsetAfterCodeKeys(text, com.kingzcheung.xime.rime.codeKeysBefore(input, snapshot.getOrNull(1)?.toIntOrNull() ?: input.length)) else display.displayOffset(((snapshot.getOrNull(1)?.toIntOrNull() ?: input.length) - confirmed).coerceIn(0, normalized.length)), t9, if (t9) engine.t9GetRemainingDigits() else "", service.uiState.value.t9RightCandidateSelectedCount)
+                if (t9) com.kingzcheung.xime.rime.mapCodeOffset(input, text, snapshot.getOrNull(1)?.toIntOrNull() ?: input.length) else display.displayOffset(((snapshot.getOrNull(1)?.toIntOrNull() ?: input.length) - confirmed).coerceIn(0, normalized.length)), t9, if (t9) engine.t9GetRemainingDigits() else "", service.uiState.value.t9RightCandidateSelectedCount)
             withContext(Dispatchers.Main) {
                 if (service.uiState.value.inputSessionId == state.inputSessionId &&
                     service.uiState.value.currentSchemaId == state.currentSchemaId) {
@@ -92,15 +93,9 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
                 (key?.length == 1 && key[0] in '2'..'9' || key == "delete" && text.take(caret).any { it != '\'' })
             if (letters == null || replacement != null || selection != null) multiTap.reset()
             if (t9Key) {
-                val keys = text.filter { it != '\'' }.map(::t9Digit).joinToString("")
-                val before = text.take(caret).count { it != '\'' }
-                if (key == "delete") {
-                    text = keys.removeRange(before - 1, before)
-                    caret = before - 1
-                } else {
-                    text = keys.take(before) + key + keys.drop(before)
-                    caret = before + 1
-                }
+                val edited = com.kingzcheung.xime.rime.editT9Keys(text, caret, key)
+                text = edited.first
+                caret = edited.second
             } else if (letters != null && replacement == null && selection == null) {
                 val edited = multiTap.press(text, caret, letters, eventTime)
                 keys = keys?.let { it.take(edited.second - 1) + edited.first[edited.second - 1] + it.drop(caret) }
@@ -134,9 +129,10 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
                 }
             } else if (key == "delete") {
                 if (caret > 0) { text = text.removeRange(caret - 1, caret); keys = keys?.removeRange(caret - 1, caret); caret-- }
-                else if (!session.isT9 && session.protectedInput.isEmpty()) {
+                else if (if (session.isT9) session.protectedText.isEmpty() else session.protectedInput.isEmpty()) {
                     // 光标在编码最前面：编码里没有可删的，删输入框里编码前面的字，编码留着接着打
-                    // （11-09 平板：原来删除键在这里没反应）。
+                    // （11-09 平板：原来删除键在这里没反应）。九键一样（#615：九键双拼删到编码最前面后删除键没反应）；
+                    // 前面有已选好的字（protectedText）时不删，免得删掉还没上屏的字以外的东西。
                     withContext(Dispatchers.Main) {
                         if (owner.isActive() && isOwnerCurrent(session)) service.deleteBeforeComposition()
                         reply(session)
@@ -193,7 +189,8 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
             if (result == null) { withContext(Dispatchers.Main) { reply(null) }; return@enqueue }
             if (t9Key) {
                 // Show the engine's reading of the plain keys, caret right after the new key.
-                val display = PinyinEditDisplay(text, result.preeditText.removePrefix(session.protectedText).trim(), true)
+                val display = PinyinEditDisplay(text, t9EditReading(session.schemaId, text,
+                    result.preeditText.removePrefix(session.protectedText).trim()), true, includeAutomaticBoundaries = false)
                 caret = display.displayOffset(caret)
                 text = display.text
             }
@@ -204,10 +201,19 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
                 if (!owner.isActive() || !isOwnerCurrent(session)) return@withContext
                 if (session.isT9) service.keyboardCallbacks?.onT9RefreshAfterPreeditEdit?.invoke()
                 // A caret-only move leaves the host's text and composing span intact.
-                service.sessionController.updateUIWithResult(result, updateInputBoxComposition = changed)
-                // A host drag has already placed the cursor. Replaying queued positions here
-                // would pull the handle backwards while the user is still dragging it.
-                if (key?.startsWith("preedit_cursor:inline:") != true) service.showInlineEditCaret(next)
+                // 改字/退格且光标在编码中间时，把写组合区与放回光标合进同一批编辑，避免光标在编码末尾闪一下再跳回。
+                val restoreInlineCaret = key?.startsWith("preedit_cursor:inline:") != true
+                val batchIc = if (changed && restoreInlineCaret && !service.uiState.value.inputTarget.isInternal &&
+                    service.inlinePinyinText() != null) service.currentInputConnection else null
+                batchIc?.beginBatchEdit()
+                try {
+                    service.sessionController.updateUIWithResult(result, updateInputBoxComposition = changed)
+                    // A host drag has already placed the cursor. Replaying queued positions here
+                    // would pull the handle backwards while the user is still dragging it.
+                    if (restoreInlineCaret) service.showInlineEditCaret(next)
+                } finally {
+                    batchIc?.endBatchEdit()
+                }
                 reply(next)
             }
         }
@@ -218,7 +224,9 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
      * 去掉已经选好的字。别的方案原样返回。
      */
     private fun snapDoublePinyin(session: PinyinEditSession, caret: Int, direction: Int): Int {
-        if (session.isT9 || com.kingzcheung.xime.settings.InputProfiles.describe(session.schemaId).scheme !=
+        if (session.isT9) return if (com.kingzcheung.xime.settings.DoublePinyinSchemes.isT9(session.schemaId))
+            com.kingzcheung.xime.rime.snapT9DoublePinyinCaret(session.text, caret, direction) else caret
+        if (com.kingzcheung.xime.settings.InputProfiles.describe(session.schemaId).scheme !=
             com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN) return caret
         val snapshot = service.rimeEngine.readPinyinEditSnapshot()
         val reading = snapshot.getOrNull(4).orEmpty().removePrefix(snapshot.getOrNull(3).orEmpty())
@@ -227,9 +235,27 @@ internal class ImePreeditEditor(private val service: XimeInputMethodService) {
             com.kingzcheung.xime.settings.DoublePinyinSchemes.find(session.schemaId), caret, direction)
     }
 
-    private fun t9Digit(c: Char): Char = when (c) {
-        in 'a'..'c' -> '2'; in 'd'..'f' -> '3'; in 'g'..'i' -> '4'; in 'j'..'l' -> '5'
-        in 'm'..'o' -> '6'; in 'p'..'s' -> '7'; in 't'..'v' -> '8'; in 'w'..'z' -> '9'; else -> c
+    /**
+     * 编辑条里九键编码的显示：九键全拼就是引擎的读音（一个字母一个键）；九键双拼的读音是全拼、一个字两个键，
+     * 换成双拼键字母（#615），换不出来时显示按过的数字，保证一个字符对一个键。读音里有已选的汉字时原样。
+     */
+    private fun t9EditReading(schemaId: String, keys: String, reading: String): String {
+        if (!com.kingzcheung.xime.settings.DoublePinyinSchemes.isT9(schemaId)) return reading.replace(" ", "")
+        com.kingzcheung.xime.rime.t9DoublePinyinKeys(keys, reading,
+            com.kingzcheung.xime.settings.DoublePinyinSchemes.find(schemaId))?.let { codes ->
+            // 双拼键串按音节还原了分界，仅把手动分词带入编辑缓冲。
+            val breaks = reading.filter { it == ' ' || it == '\'' }
+            return buildString {
+                var index = 0
+                for (c in codes) {
+                    if (c != '\'') append(c)
+                    else if (breaks.getOrNull(index++) == '\'') append(c)
+                }
+                if (reading.endsWith('\'')) append('\'')
+            }
+        }
+        val digits = keys.filter { it != '\'' && !it.isWhitespace() }
+        return if (digits.isNotEmpty() && digits.all { it in '2'..'9' } && reading.all { it.code < 128 }) digits else reading
     }
 
     private fun isOwnerCurrent(session: PinyinEditSession): Boolean = service.uiState.value.let {

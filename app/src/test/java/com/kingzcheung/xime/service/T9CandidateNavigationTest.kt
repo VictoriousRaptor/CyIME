@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.service
 
+import com.kingzcheung.xime.rime.T9InputController.SyllableOption
 import com.kingzcheung.xime.settings.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -144,6 +145,25 @@ class T9CandidateNavigationTest {
         assertEquals("pen", ren.copy(engineRevision = 4).shownPreedit(profile))
     }
 
+    @Test fun repeatedReadingUsesTheUnconsumedDigitsAndNeverGuessesFromItsLabel() {
+        val options = listOf(SyllableOption("xing", 4), SyllableOption("xin", 4, near = true),
+            SyllableOption("xin", 3), SyllableOption("xing", 3, near = true))
+        fun focused(comment: String) = CandidateState(candidates = listOf("一年", "候选"),
+            candidateComments = listOf("yi nian", comment), inputText = "yi'nian", isComposing = true)
+            .advanceT9Candidate(profile)
+        assertEquals(options[0], focused("xing ao").highlightedT9Option(profile, options, "946426"))
+        assertEquals(options[1], focused("xin'ao").highlightedT9Option(profile, options, "946426"))
+        assertEquals(options[2], focused("xin hao").highlightedT9Option(profile, options, "946426"))
+        assertEquals(options[3], focused("xing'hao").highlightedT9Option(profile, options, "946426"))
+        assertEquals(options[0], focused("xing hao").highlightedT9Option(profile, options, "9464426"))
+        assertNull(focused("xing").highlightedT9Option(profile, options, "946426"))
+        assertNull(focused("xing hao").highlightedT9Option(profile, options, "9464269"))
+        assertNull(focused("xing hao").highlightedT9Option(profile, options, "xin'426"))
+        assertNull(focused("xing hao").highlightedT9Option(profile.copy(scheme = InputScheme.DOUBLE_PINYIN), options, "946426"))
+        assertNull(focused("xing i").highlightedT9Option(profile, options, "94644"))
+        assertEquals(options[0], focused("xing").highlightedT9Option(profile, options.take(1), "9464"))
+    }
+
     @Test fun replacingOnlyThePartTheHighlightedCandidateUses() {
         // 同键不同音：替换它用掉的字母，后面没用掉的编码和已选的汉字不动。
         assertEquals("mi'hao", t9PreeditWithReading("ni'hao", "mi"))
@@ -154,6 +174,13 @@ class T9CandidateNavigationTest {
         assertEquals("ni'hao", t9PreeditWithReading("n'h", "ni hao"))
         assertNull(t9PreeditWithReading("n", "ni hao"))
         assertNull(t9PreeditWithReading("你好", "ni"))
+    }
+
+    @Test fun highlightKeepsMixedAndTrailingBoundariesAndEnterCommitsOnlyLetters() {
+        assertEquals("mi gao'ma'", t9PreeditWithReading("ni hao'ma'", "mi gao"))
+        assertEquals("mi'gao ma'", t9PreeditWithReading("ni'hao ma'", "mi gao ma"))
+        assertEquals("ni hao'ma'", t9PreeditWithReading("n h'm'", "ni hao ma"))
+        assertEquals("nihaoma", rawCompositionCommitText("64426'62'", "ni hao'ma'", true))
     }
 
     @Test fun otherLayoutsKeepTheEnginePreedit() {

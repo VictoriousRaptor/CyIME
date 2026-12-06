@@ -28,6 +28,16 @@ class SymbolNameSchemaTest {
         assertTrue(gradle.contains("withSymbolNames(withDatetimeHints(it))"))
     }
 
+    @Test fun generatedNineKeyDoublePinyinUsesTheSameSymbolNamesSwitch() {
+        for (scheme in DoublePinyinScheme.BUILTINS) {
+            val text = scheme.t9Schema()
+            assertTrue(scheme.id, text.contains("    - t9_filter\n    - simplifier@cyime_symbols\n    - uniquifier\n"))
+            assertTrue(scheme.id, text.contains("\ncyime_symbols:\n  option_name: cyime_symbol_names\n" +
+                "  opencc_config: cyime_symbols.json\n  inherit_comment: false\n"))
+            assertTrue(scheme.id, !text.contains("- name: cyime_symbol_names"))
+        }
+    }
+
     @Test fun tableKeepsTheWordFirstAndHasNoDuplicateNames() {
         val rows = table.readLines(Charsets.UTF_8).filter { it.isNotEmpty() }
         val names = rows.map { it.substringBefore('\t') }
@@ -39,6 +49,11 @@ class SymbolNameSchemaTest {
             assertEquals(row, name, forms.first())
             assertTrue(row, forms.size >= 2 && forms.none { it.isEmpty() })
             name to forms.drop(1)
+        }
+        val numbers = "零 一 二 三 四 五 六 七 八 九 十 十一 十二 十三 十四 十五 十六 十七 十八 十九 二十".split(' ')
+        numbers.forEachIndexed { index, name ->
+            val circled = if (index == 0) '⓪' else '①' + (index - 1)
+            assertEquals(name, listOf(circled.toString()), byName[name])
         }
         assertEquals(listOf("+"), byName["加号"])
         assertEquals(listOf("="), byName["等号"])
@@ -56,7 +71,29 @@ class SymbolNameSchemaTest {
         assertEquals(listOf("½"), byName["二分之一"])
         assertEquals(listOf("θ", "Θ"), byName["西塔"])
         assertEquals(listOf("α", "Α"), byName["阿尔法"])
+        // 偏旁部首名（11-30：雾凇 others.txt 去掉后打提手旁不出扌了）：部首紧跟在名字后面，排第二。
+        assertEquals(listOf("扌"), byName["提手旁"])
+        assertEquals(listOf("氵"), byName["三点水"])
+        assertEquals(listOf("亻"), byName["单人旁"])
+        assertEquals(listOf("艹"), byName["草字头"])
+        assertEquals(listOf("辶"), byName["走之旁"])
+        // 常用词和地名不跟部首（横山、方框），也不放手机上显示不出来的扩展区字。方框原来就是符号名（□），不加部首「囗」。
+        assertTrue(listOf("横山", "春字头").none { it in byName })
+        assertEquals(listOf("□"), byName["方框"])
+        assertTrue(byName.values.flatten().all { form -> form.codePoints().allMatch { it < 0x10000 } })
         // 希腊字母只收多字中文名：派、缪、纽这类单字是常打的字，交给希腊字母开关（拼音名）去管。
         assertTrue(listOf("派", "缪", "纽", "肉").none { it in byName })
+        // 12-02 补齐 #496 去掉 others.txt 后缺失的数学分数/次方、单位、标点、乐谱变音记号、常用叠字（仅收 BMP、跳过高频日常词）。
+        assertEquals(listOf("⅕"), byName["五分之一"])
+        assertEquals(listOf("⁴"), byName["四次方"])
+        assertEquals(listOf("∛"), byName["立方根"])
+        assertEquals(listOf("mm²"), byName["平方毫米"])
+        assertEquals(listOf("「」", "『』"), byName["直角引号"])
+        assertEquals(listOf("♯"), byName["升号"])
+        assertEquals(listOf("焱"), byName["三个火"])
+        assertEquals(listOf("淼"), byName["三个水"])
+        assertEquals(listOf("燚"), byName["四个火"])
+        assertEquals(listOf("龘"), byName["三个龙"])
+        assertTrue(listOf("两个人", "三个人", "两个月", "四个月", "一月", "周一").none { it in byName })
     }
 }

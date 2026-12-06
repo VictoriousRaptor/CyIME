@@ -144,7 +144,7 @@ class SpeechRecognitionLanguageSessionTest {
             }.whenever(record).release()
         }
         fun feed(marker: Int) {
-            check(marker in 26..Short.MAX_VALUE.toInt()) // Above VAD threshold; no silence filtering.
+            check(marker in 0..Short.MAX_VALUE.toInt())
             input.put(ShortArray(1600) { marker.toShort() })
         }
     }
@@ -227,6 +227,32 @@ class SpeechRecognitionLanguageSessionTest {
             microphones.filterNot { it.released.get() }.forEach { it.record.release() }
             drain()
         }
+    }
+
+    @Test fun releasingAShortQuietRecordingDeliversCapturedSamples() = Fixture().use { f ->
+        f.manager.startRecognition()
+        f.session()
+        val mic = f.microphones.single()
+        mic.feed(4)
+        mic.feed(7)
+        f.await { mic.reads.get() == 2 }
+        f.manager.stopRecognition()
+        f.backend.allowClose.countDown()
+        f.await { f.backend.completedStops.get() == 1 }
+        assertEquals(listOf(4.toShort(), 7.toShort()), f.backend.audio.map { it.second.toShortSample() })
+    }
+
+    @Test fun cancellingAShortQuietRecordingDiscardsCapturedSamples() = Fixture().use { f ->
+        f.manager.startRecognition()
+        f.session()
+        val mic = f.microphones.single()
+        mic.feed(4)
+        f.await { mic.reads.get() == 1 }
+        f.manager.cancelRecognition()
+        f.backend.allowClose.countDown()
+        f.await { f.backend.completedStops.get() == 1 }
+        assertTrue(f.backend.audio.isEmpty())
+        assertTrue(f.results.isEmpty())
     }
 
     @Test fun changingFromResidentLocalToOnlineReplacesTheActualBackend() = Fixture().use { f ->
@@ -489,11 +515,13 @@ class SpeechRecognitionLanguageSessionTest {
         f.backend.allowClose.countDown()
         f.manager.startRecognition(InputLanguage.CHINESE)
         f.session()
-        f.await { f.errors.any { it.startsWith("录音已停止") } && f.microphones.single().released.get() }
+        f.await { f.errors.any { it.contains(reason) } && f.microphones.single().released.get() }
 
         // The toast and keyboard notice show the last error; it must still say why, not only "启动语音引擎失败".
         assertTrue(f.errors.toString(), f.errors.last().contains(reason))
         assertTrue(f.errors.toString(), f.errors.none { it.contains("启动语音引擎失败") })
+        // 没起来不说「录音已停止」（11-25 用户：只说失败，不知道咋回事）。
+        assertTrue(f.errors.toString(), f.errors.none { it.startsWith("录音已停止") })
     }
 
     @Test fun cancellingQueuedRecordingDoesNotLetThirdRecordingBypassTheOriginalBackendStop() = Fixture().use { f ->
@@ -630,7 +658,7 @@ class SpeechRecognitionLanguageSessionTest {
         blockedStart.countDown()
         f.await { f.errors.isNotEmpty() && f.backend.completedStops.get() == 1 }
 
-        assertTrue(f.errors.single().contains("启动语音引擎失败"))
+        assertEquals(SpeechStartProblems.UNKNOWN, f.errors.single())
         assertEquals(RecognitionState.ERROR, f.manager.getState())
         assertEquals(1, f.microphones.single().releases.get())
         assertTrue(f.backend.audio.isEmpty())

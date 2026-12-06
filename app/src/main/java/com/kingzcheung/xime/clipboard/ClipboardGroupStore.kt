@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.clipboard
 
 import android.content.Context
+import com.kingzcheung.xime.clipboard.db.ClipboardDao
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,13 +35,19 @@ class ClipboardGroupStore private constructor(context: Context) {
             ClipboardGroupCodec.decodeRecordOrder(prefs.getString(KEY_RECORD_ORDER, null), groups))
     }
 
-    @Synchronized private fun update(change: (ClipboardGroupState) -> ClipboardGroupState) {
+    /** [logLeft]: false when keys only follow records to new ids (nothing left a group). */
+    @Synchronized private fun update(logLeft: Boolean = true, change: (ClipboardGroupState) -> ClipboardGroupState) {
         val previous = _state.value
         val next = change(previous)
         if (next == previous) return
         val editor = prefs.edit()
         if (next.groups != previous.groups) editor.putString(KEY_GROUPS, ClipboardGroupCodec.encodeGroups(next.groups))
-        if (next.members != previous.members) editor.putStringSet(KEY_MEMBERS, ClipboardGroupCodec.encodeMembers(next.members))
+        if (next.members != previous.members) {
+            editor.putStringSet(KEY_MEMBERS, ClipboardGroupCodec.encodeMembers(next.members))
+            // Written with the membership, so the clipboard learns of it even when it was not running (settings page).
+            val left = previous.members.keys - next.members.keys
+            if (logLeft && left.isNotEmpty()) editor.putStringSet(KEY_LEFT, leftKeys() + left)
+        }
         if (next.hidden != previous.hidden) editor.putStringSet(KEY_HIDDEN, next.hidden.mapTo(mutableSetOf()) { it.name })
         if (next.tabOrder != previous.tabOrder) editor.putString(KEY_TAB_ORDER, next.tabOrder.joinToString("\n"))
         if (next.recordOrder != previous.recordOrder) editor.putString(KEY_RECORD_ORDER, ClipboardGroupCodec.encodeRecordOrder(next.recordOrder))
@@ -85,6 +92,47 @@ class ClipboardGroupStore private constructor(context: Context) {
         if (keys.isNotEmpty()) update { it.assigned(keys, groupId) }
     }
 
+    /** 只对「新增到收藏」执行固定，不改变手动分组、改名或导入的记录。 */
+    internal suspend fun addText(dao: ClipboardDao, groupId: String, text: String, code: String, now: Long, searchKey: String) {
+        val group = state.value.groups.firstOrNull { it.id == groupId }
+        if (group == null) {
+            // The group disappeared while saving. Keep the text in the fixed section.
+            dao.addPinned(text, code, now, searchKey)
+            return
+        }
+        val id = dao.addToGroup(text, code, now, searchKey, pin = group.name == "收藏")
+        assign(listOf("text:$id"), group.id)
+    }
+
+    /**
+     * After 收藏 were put back from the saved copy ([ClipboardKeptJournal]): group keys follow records that
+     * got a new id, and a record that lost its membership goes back into its group, or into a group of the
+     * same name when the group itself is gone (these preferences were lost). [wanted]: record key → (group id, name).
+     */
+    @Synchronized fun restoreKept(moved: Map<String, String>, wanted: Map<String, Pair<String, String?>>) {
+        update(logLeft = false) { it.remapped(moved) }
+        for ((key, target) in wanted) {
+            val state = _state.value
+            if (state.members[key] != null) continue
+            val (groupId, name) = target
+            val id = groupId.takeIf { id -> state.groups.any { it.id == id } } ?: name?.let { idForName(it) } ?: continue
+            update { it.assigned(listOf(key), id) }
+        }
+    }
+
+    /**
+     * Record keys the user took out of a group, or whose group was deleted, not yet handled by the
+     * clipboard (it takes their group mark off and lets the saved 收藏 copy drop them, see [forgetLeft]).
+     */
+    fun leftKeys(): Set<String> = prefs.getStringSet(KEY_LEFT, null).orEmpty().toSet()
+
+    /** [keys] were handled; ones that left again since stay. */
+    @Synchronized fun forgetLeft(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        val rest = leftKeys() - keys
+        prefs.edit().apply { if (rest.isEmpty()) remove(KEY_LEFT) else putStringSet(KEY_LEFT, rest) }.commit()
+    }
+
     fun setHidden(filter: ClipboardFilter, hide: Boolean) = update { it.withHidden(filter, hide) }
 
     fun setTabOrder(keys: List<String>) = update { it.reordered(keys) }
@@ -121,6 +169,11 @@ class ClipboardGroupStore private constructor(context: Context) {
         return entry?.takeIf { System.currentTimeMillis() - it.second < KEYBOARD_ENTRY_MS }?.first
     }
 
+    /** 工具栏「常用语」：这次打开剪贴板落在排在最前的分组上；没有分组时照常是「全部」。 */
+    fun openFirstGroup() {
+        clipboardTabs(state.value).firstOrNull { it is ClipboardTab.Group }?.let { setReturnTab(it.key) }
+    }
+
     fun setReturnTab(key: String) {
         returnTab = key to System.currentTimeMillis()
     }
@@ -137,6 +190,8 @@ class ClipboardGroupStore private constructor(context: Context) {
         private const val KEY_HIDDEN = "hidden_categories"
         private const val KEY_TAB_ORDER = "tab_order"
         private const val KEY_RECORD_ORDER = "group_record_order"
+        /** Record keys that left a group and are not handled yet; see [leftKeys]. */
+        private const val KEY_LEFT = "group_left"
         private const val FORM_LIFETIME_MS = 10 * 60_000L
         /** Settings opens at once; an entry the page never took (it failed to open) must not stick. */
         private const val KEYBOARD_ENTRY_MS = 60_000L

@@ -96,6 +96,17 @@ class PersonalLearningDataTest {
             catch (_: IllegalArgumentException) { }
         }
     }
+    @Test fun importedContextsRetainShorterHabitsUntilACombinationRepeats() {
+        val terms = setOf("学校", "公司", "明天", "开会", "放假")
+        fun index(count: Int): PersonalContinuationIndex {
+            val data = PersonalLearningData.fromText("公司明天开会。".repeat(8) + "学校明天放假。".repeat(count), terms::contains)
+            return PersonalContinuationIndex(PersonalLearningData.decode(data.encode()).continuations)
+        }
+        assertEquals("开会", index(1).predict("学校明天").first().text)
+        assertEquals("放假", index(2).predict("学校明天").first().text)
+        assertEquals("开会", index(2).predict("公司明天").first().text)
+    }
+
     @Test fun longestContextWinsWithoutScanningUnrelatedRows() {
         val rows = (1..10_000).map { PersonalContinuation("词$it", "接话", 1) } +
             listOf(PersonalContinuation("我想", "看看", 2), PersonalContinuation("想", "问问", 10))
@@ -155,5 +166,83 @@ class PersonalLearningDataTest {
         assertNull(PersonalLearningData.textOf(ByteArray(0)))
         assertNull(PersonalLearningData.textOf(byteArrayOf(0x40, 0x15, 0x00, 0x00, 0x12, 0x34)))  // 搜狗 scel 这类二进制
         assertNull(PersonalLearningData.textOf(ByteArray(200) { (1 + it % 30).toByte() }))
+    }
+    @Test fun typedPhrasesRoundTripMergeAndStaySeparateFromTheImportedProfile() {
+        val data = PersonalLearningData(phrases = listOf(PersonalContinuation("明天", "开会", 3), PersonalContinuation("我们", "一起", 1)))
+        assertEquals(data, PersonalLearningData.decode(data.encode()))
+        assertEquals(data, PersonalLearningData.decode(data.encodeForEditing()))
+        assertEquals(0, data.continuations.size)
+        // 旧版本的学习文件没有 phrases。
+        assertTrue(PersonalLearningData.decode("""{"bigrams":[],"trigrams":[]}""").phrases.isEmpty())
+        val merged = data.mergedWith(PersonalLearningData(phrases = listOf(PersonalContinuation("明天", "开会", 1),
+            PersonalContinuation("明天", "见面", 2))))
+        assertEquals(setOf(PersonalContinuation("明天", "开会", 3), PersonalContinuation("我们", "一起", 1),
+            PersonalContinuation("明天", "见面", 2)), merged.phrases.toSet())
+        assertEquals(merged, merged.mergedWith(merged))
+    }
+    @Test fun badTypedPhrasesAreRejectedAndTooManyAreTrimmedLocally() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PersonalLearningData.decode("""{"bigrams":[],"trigrams":[],"phrases":[{"context":"明天","text":"去","count":1}]}""")
+        }
+        val many = List(PersonalLearningData.PHRASES_HIGH_WATER + 1) { PersonalContinuation("词" + it, "开会", it + 1) }
+        val bounded = PersonalLearningData(phrases = many).boundedForStorage()
+        assertEquals(PersonalLearningData.PHRASES_KEPT, bounded.phrases.size)
+        assertEquals(PersonalLearningData.PHRASES_HIGH_WATER + 1, bounded.phrases.maxOf { it.count })
+    }
+
+    /**
+     * 导入学习文件写着「也可以选普通文字文件，当作打过一遍来学」：打字时一个词一个词上屏会记词组接续，
+     * 导入文字以前只记字的搭配。现在按词表切词，相邻两个词照打字的规矩记（后一个词至少两个字，标点断开）。
+     */
+    @Test fun importedTextLearnsWordContinuationsLikeTyping() {
+        val words = setOf("明天", "下午", "开会", "我们", "研究", "研究生", "生命", "起源", "一起")
+        val data = PersonalLearningData.fromText("明天开会。我们研究生命起源\n明天开会，我们一起\n", words::contains)
+        // 学到的词组接续进「个人语料方案」，设置页那一行的条数跟着涨（以前普通用户永远 0 条）。
+        assertTrue(data.phrases.isEmpty())
+        assertEquals(PersonalLearningData.TEXT_PROFILE_NAME, data.profileName)
+        val phrases = data.continuations.associate { (it.context to it.text) to it.count }
+        assertEquals(2, phrases["明天" to "开会"])
+        assertEquals(1, phrases["我们" to "研究"])
+        assertEquals(1, phrases["研究" to "生命"])
+        assertEquals(1, phrases["生命" to "起源"])
+        assertEquals(1, phrases["我们研究" to "生命"])
+        assertEquals(1, phrases["研究生命" to "起源"])
+        assertEquals(1, phrases["我们" to "一起"])
+        assertFalse(("开会" to "我们") in phrases)  // 标点断开
+        assertFalse(phrases.keys.any { it.first == "研究生" })
+        // 字的搭配照旧学；不给词表时不学词组（和以前一样）。
+        assertEquals(2, pairs(data)["明天"])
+        assertTrue(PersonalLearningData.fromText("明天开会", null).continuations.isEmpty())
+        // 「新增」合进本机：本机的个人语料方案多出这些条，名字没有时用「导入的文字」。
+        val merged = PersonalLearningData().mergedWith(data)
+        assertEquals(data.continuations.size, merged.continuations.size)
+        assertEquals(PersonalLearningData.TEXT_PROFILE_NAME, merged.profileName)
+        // 导出再导入原样读回。
+        assertEquals(data, PersonalLearningData.decode(data.encode()))
+    }
+
+    @Test fun textImportLearnsLongRunsWithoutJoiningUnknownCharactersOrReplacingPersonalData() {
+        val words = setOf("明天", "开会")
+        val data = PersonalLearningData.fromText("明天开会".repeat(30) + "。明天甲开会。明天🙂开会。明天X开会", words::contains)
+        assertEquals(setOf(PersonalContinuation("明天", "开会", 30), PersonalContinuation("开会", "明天", 29),
+            PersonalContinuation("明天开会", "明天", 29), PersonalContinuation("开会明天", "开会", 29)),
+            data.continuations.toSet())
+        val old = PersonalLearningData(profileName = "我的词组", recentInputs = listOf("明天"),
+            continuations = listOf(PersonalContinuation("明天", "开会", 40), PersonalContinuation("明天", "休息", 3)),
+            phrases = listOf(PersonalContinuation("明天", "见面", 5)))
+        val merged = old.mergedWith(data)
+        assertEquals(old.profileName, merged.profileName)
+        assertEquals(old.phrases, merged.phrases)
+        assertEquals(old.recentInputs, merged.recentInputs)
+        assertTrue(merged.continuations.containsAll(old.continuations))
+        assertEquals(merged, merged.mergedWith(data))
+    }
+
+    @Test fun segmentationPrefersFewerPiecesThenFewerSingleCharacters() {
+        val words = setOf("明天", "下午", "开会", "明天下午", "研究", "研究生", "生命", "起源")
+        assertEquals(listOf("明天下午", "开会"), PersonalLearningData.segmentWords("明天下午开会", words::contains))
+        assertEquals(listOf("研究", "生命", "起源"), PersonalLearningData.segmentWords("研究生命起源", words::contains))
+        assertEquals(listOf("的", "明天"), PersonalLearningData.segmentWords("的明天", words::contains))
+        assertEquals(emptyList<String>(), PersonalLearningData.segmentWords("", words::contains))
     }
 }

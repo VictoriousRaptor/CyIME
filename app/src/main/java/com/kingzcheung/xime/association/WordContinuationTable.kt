@@ -30,6 +30,10 @@ class WordContinuationTable private constructor(
 
     val contextCount: Int get() = contextStart.size - 1
 
+    /** 上屏和导入只查整词上文；右侧的补全片段可能不是独立的词。 */
+    internal fun hasContext(word: String): Boolean =
+        word.length in MIN_CONTEXT_LENGTH..MAX_CONTEXT_LENGTH && find(word, 0) >= 0
+
     /** The longest word (4 down to 2 characters) the context ends with that has a row, and what follows it. */
     fun lookup(context: String, topK: Int = MAX_PER_CONTEXT): Match? {
         if (topK <= 0) return null
@@ -45,6 +49,51 @@ class WordContinuationTable private constructor(
             })
         }
         return null
+    }
+
+    /**
+     * 查询整张表是否包含上文或接续片段。接续片段不保证是独立词，切词用 [LearningLexicon]。
+     */
+    fun lexicon(knownPair: ((String) -> Boolean)? = null): (String) -> Boolean {
+        val words = (0 until textStart.size - 1).filter { textStart[it + 1] - textStart[it] >= 2 }
+            .sortedWith { a, b -> compareCandidates(a, b) }.toIntArray()
+        return { word ->
+            (word.length == 2 && knownPair?.invoke(word) == true) ||
+                (word.length in MIN_CONTEXT_LENGTH..MAX_CONTEXT_LENGTH && find(word, 0) >= 0) || containsCandidate(words, word)
+        }
+    }
+
+    private fun candidateLength(index: Int) = textStart[index + 1] - textStart[index]
+
+    private fun compareCandidates(a: Int, b: Int): Int {
+        val startA = textStart[a]
+        val startB = textStart[b]
+        val lengthA = candidateLength(a)
+        val lengthB = candidateLength(b)
+        for (index in 0 until minOf(lengthA, lengthB)) {
+            val difference = text[startA + index].code - text[startB + index].code
+            if (difference != 0) return difference
+        }
+        return lengthA - lengthB
+    }
+
+    private fun containsCandidate(sorted: IntArray, word: String): Boolean {
+        var low = 0
+        var high = sorted.size - 1
+        while (low <= high) {
+            val middle = (low + high) ushr 1
+            val candidate = sorted[middle]
+            val start = textStart[candidate]
+            val length = candidateLength(candidate)
+            var order = 0
+            for (index in 0 until minOf(length, word.length)) {
+                order = text[start + index].code - word[index].code
+                if (order != 0) break
+            }
+            if (order == 0) order = length - word.length
+            if (order < 0) low = middle + 1 else if (order > 0) high = middle - 1 else return true
+        }
+        return false
     }
 
     /** Row of the context equal to tail.substring(from), or -1. */
@@ -73,6 +122,7 @@ class WordContinuationTable private constructor(
 
     companion object {
         const val ASSET = "association/dict-words-v1.gz"
+        const val NEXT_WORD_ASSET = "association/lccc-words-v1.gz"
         const val HEADER = "# cyime-dict-word-continuations-v1"
         const val MIN_CONTEXT_LENGTH = 2
         const val MAX_CONTEXT_LENGTH = 4

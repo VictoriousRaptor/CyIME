@@ -58,6 +58,9 @@ class XimeApplication : Application(), ImageLoaderFactory {
             try {
                 FileLogger.e("CrashHandler", "Uncaught exception on thread: ${thread.name}", throwable)
                 FileLogger.flushNow()
+                // 「问题反馈」正在录：把录制队列写完；一直记着时留个记号，下次打开主进程存下这一段。
+                com.kingzcheung.xime.feedback.FeedbackRecorder.flushNow()
+                com.kingzcheung.xime.feedback.FeedbackRecorder.noteCrash(thread.name, throwable)
             } catch (_: Exception) {
             }
             defaultHandler?.uncaughtException(thread, throwable)
@@ -65,12 +68,16 @@ class XimeApplication : Application(), ImageLoaderFactory {
         // Model services run in separate processes. They must not copy/deploy the
         // same Rime directory or load the keyboard/plugin runtime a second time.
         val processName = getProcessName()
-        if (processName != packageName) return
+        if (processName != packageName) {
+            com.kingzcheung.xime.service.CpuUsageLog.registerChild(this, processName)
+            return
+        }
         SettingsPreferences.initializeIncognitoForVersion(this, BuildConfig.VERSION_CODE)
         // 上次为什么结束（被划掉、被清理、崩溃）写进日志，见 LastProcessExit。问系统要走一次跨进程调用，放后台。
         if (com.kingzcheung.xime.platform.AndroidPlatform.processExitReasons) applicationScope.launch {
             com.kingzcheung.xime.platform.LastProcessExit.log(this@XimeApplication)
         }
+        com.kingzcheung.xime.feedback.Feedbacks.init(this)
         // 键盘和设置页都收起后把用完的 Java 堆还给系统（见 HeapReclaim）。
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: android.app.Activity) = com.kingzcheung.xime.service.HeapReclaim.onActivityStarted()

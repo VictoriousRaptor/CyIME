@@ -23,6 +23,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import com.kingzcheung.xime.platform.AndroidPlatform
 
 /**
@@ -41,27 +42,51 @@ data class ClipboardImageBoardSnapshot(
 )
 
 /** Copied images stay local; the optional gallery feed contains screenshots, and the newest few photos only when asked. */
-class ClipboardImages private constructor(private val context: Context) {
+class ClipboardImages internal constructor(
+    private val context: Context,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val now: () -> Long = System::currentTimeMillis,
+) {
     companion object {
         private const val MAX_BYTES = 32L * 1024 * 1024
         @Volatile private var instance: ClipboardImages? = null
         private const val MEDIA_SETTLE_MS = 1_000L
         private const val KEY_RECENT_PHOTOS_ALL = "recent_photos_all"
+        private const val IMAGE_DIRECTORY = "clipboard_images"
+        /** Image keys kept out of clearing and the recent budget: fixed ones and ones in a group (members are "groupId\tkey"). */
+        private fun keptKeys(boardPrefs: android.content.SharedPreferences): Set<String> =
+            boardPrefs.getStringSet("pins", emptySet()).orEmpty().toSet() +
+                boardPrefs.getStringSet("group_members", emptySet()).orEmpty().map { it.substringAfter('\t') }.filter { it.startsWith("image:") }
+
+        private fun keptNames(keys: Set<String>): Set<String> = keys.mapNotNull { key ->
+            key.removePrefix("image:").takeIf { it != key }?.let { Uri.parse(it).lastPathSegment } }.toSet()
+
+        /** Copied image files neither fixed nor in a group: what storage settings counts as clipboard history. */
+        fun unkeptFiles(context: Context): List<File> {
+            val kept = keptNames(keptKeys(context.getSharedPreferences("clipboard_board", Context.MODE_PRIVATE)))
+            return File(context.filesDir, IMAGE_DIRECTORY).listFiles().orEmpty().filter { it.isFile && it.name !in kept }
+        }
+
         fun getInstance(context: Context): ClipboardImages = instance ?: synchronized(this) {
             instance ?: ClipboardImages(context.applicationContext).also { instance = it }
         }
     }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val prefs = context.getSharedPreferences("clipboard_images", Context.MODE_PRIVATE)
     private val boardPrefs = context.getSharedPreferences("clipboard_board", Context.MODE_PRIVATE)
     // One refresh may be running and one pending; a MediaStore burst cannot queue
     // an unbounded number of full queries behind an image copy.
     private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+    private val explicitRefreshPending = AtomicBoolean(false)
     private val pinListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "pins" || key == "group_members") refresh()
+        if (key == "pins" || key == "group_members") {
+            dismissKeptImageHint()
+            refresh()
+        }
     }
-    private val directory = File(context.cacheDir, "clipboard_images")
+    // 11-29: in filesDir, not cacheDir. Clearing the cache (storage settings or the system) used to delete
+    // fixed and grouped images too. Same folder name: the FileProvider URIs and the saved keys stay valid.
+    private val directory = File(context.filesDir, IMAGE_DIRECTORY)
     private val _images = MutableStateFlow<List<ClipboardImage>>(emptyList())
     val images = _images.asStateFlow()
     private val previewState = ClipboardImagePreviewState(prefs.getString("last_dismissed_preview_copy_v2", null))
@@ -86,12 +111,13 @@ class ClipboardImages private constructor(private val context: Context) {
     private var expiry: Job? = null
     private val cachedSources = mutableMapOf<String, ClipboardImage>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val settledRefresh = Runnable { refresh() }
+    private val settledRefresh = Runnable { if (keyboardShown) refreshRequests.trySend(Unit) }
     /** 相册监听只在键盘显示时注册；收着时截的图，弹出键盘那一次查询就能看到（提示看截图时间，1 分钟内照样出）。 */
     @Volatile private var keyboardShown = false
     private val observer = object : ContentObserver(mainHandler) {
         // 别的应用存图、系统扫描相册会连着发几十次变更，每次都查一遍相册；停 1 秒没有新变更再查一次。
         override fun onChange(selfChange: Boolean) {
+            if (!keyboardShown) return
             mainHandler.removeCallbacks(settledRefresh)
             mainHandler.postDelayed(settledRefresh, MEDIA_SETTLE_MS)
         }
@@ -101,7 +127,7 @@ class ClipboardImages private constructor(private val context: Context) {
     fun setKeyboardVisible(shown: Boolean) {
         if (keyboardShown == shown) return
         keyboardShown = shown
-        if (shown) { refresh(); return }
+        if (shown) { refreshRequests.trySend(Unit); return }
         mainHandler.removeCallbacks(settledRefresh)
         // 收起后马上又弹出时，弹出那次刷新会重新注册；这里不能把它拆掉。
         scope.launch { mutex.withLock { if (!keyboardShown) stopObserving() } }
@@ -118,6 +144,7 @@ class ClipboardImages private constructor(private val context: Context) {
         boardPrefs.registerOnSharedPreferenceChangeListener(pinListener)
         scope.launch {
             mutex.withLock {
+                moveOutOfCache()
                 history = runCatching {
                     val array = JSONArray(prefs.getString("history", "[]"))
                     (0 until array.length()).mapNotNull { index ->
@@ -135,7 +162,6 @@ class ClipboardImages private constructor(private val context: Context) {
                 }.getOrDefault(emptyList())
                 publish()
             }
-            refresh()
             for (request in refreshRequests) {
                 try { refreshNow() }
                 catch (cancelled: CancellationException) { throw cancelled }
@@ -186,7 +212,8 @@ class ClipboardImages private constructor(private val context: Context) {
                     prefs.edit().putStringSet("hidden_images", hidden).apply()
                     history = retainHistory(listOf(image.copy(timestamp = timestamp)) + history.filterNot { it.uri == image.uri })
                     linkCopiedScreenshotsToMediaLocked()
-                    previewState.prepared(key, image.copy(timestamp = timestamp), System.currentTimeMillis())
+                    previewState.prepared(key, image.copy(timestamp = timestamp), now(),
+                        kept = image.isKeptImage(pinnedKeys(), history))
                     save()
                     publish()
                 }
@@ -220,9 +247,40 @@ class ClipboardImages private constructor(private val context: Context) {
         return items.filter { "image:${it.uri}" in pins || recent++ < RECENT_CLIPBOARD_IMAGE_LIMIT }
     }
 
-    /** Images kept out of the recent budget: fixed ones and ones in a group (group members are "groupId\tkey"). */
-    private fun pinnedKeys(): Set<String> = boardPrefs.getStringSet("pins", emptySet()).orEmpty().toSet() +
-        boardPrefs.getStringSet("group_members", emptySet()).orEmpty().map { it.substringAfter('\t') }.filter { it.startsWith("image:") }
+    /** Images kept out of the recent budget: fixed ones and ones in a group. */
+    private fun pinnedKeys(): Set<String> = keptKeys(boardPrefs)
+
+    private fun dismissKeptImageHint() {
+        val current = preview.value ?: return
+        if ("image:${current.uri}" in pinnedKeys()) dismissPreview(current.uri)
+    }
+
+    /** Readers may still hold a granted URI: delete only files no record uses that are [ageMs] old. Call under [mutex]. */
+    private fun reclaimUnreferenced(ageMs: Long = 24 * 60 * 60_000L) {
+        val retained = history.mapNotNull { Uri.parse(it.uri).lastPathSegment }.toSet() + pinnedNames()
+        directory.listFiles()?.filter { it.isFile && it.name !in retained && it.lastModified() < System.currentTimeMillis() - ageMs }
+            ?.forEach { it.delete() }
+    }
+
+    private fun pinnedNames(): Set<String> = keptNames(pinnedKeys())
+
+    /**
+     * Copies made before 11-29 are in cacheDir; move them once, keeping their names. Call under [mutex],
+     * before the saved history is read (it drops records whose file is missing).
+     */
+    private fun moveOutOfCache() {
+        val old = File(context.cacheDir, IMAGE_DIRECTORY)
+        val files = old.listFiles() ?: return
+        directory.mkdirs()
+        files.filter { it.isFile }.forEach { file ->
+            val target = File(directory, file.name)
+            // A complete copy from an earlier run whose delete failed is already there.
+            val moved = target.isFile || file.renameTo(target) ||
+                runCatching { file.copyTo(target) }.onFailure { target.delete() }.isSuccess
+            if (moved) file.delete()
+        }
+        old.delete()
+    }
 
     suspend fun prepare(image: ClipboardImage): ClipboardImage = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -281,9 +339,7 @@ class ClipboardImages private constructor(private val context: Context) {
                 history = retainHistory(listOf(cached) + history)
                 cachedSources[sourceKey] = cached
                 // Readers may still hold a granted URI. Reclaim only old, unreferenced files.
-                val retained = history.mapNotNull { Uri.parse(it.uri).lastPathSegment }.toSet()
-                directory.listFiles()?.filter { it.name !in retained && it.lastModified() < System.currentTimeMillis() - 24 * 60 * 60_000L }
-                    ?.forEach { it.delete() }
+                reclaimUnreferenced()
                 evictOverBudget(keep = setOf(file.name))
                 save()
                 publish()
@@ -329,8 +385,7 @@ class ClipboardImages private constructor(private val context: Context) {
 
     /** Keep the whole cache within 「图片占用上限」: the oldest unfixed copies go first. Call under [mutex]. */
     private fun evictOverBudget(keep: Set<String>): Boolean {
-        val pinnedNames = pinnedKeys().mapNotNull { key ->
-            key.removePrefix("image:").takeIf { it != key }?.let { Uri.parse(it).lastPathSegment } }.toSet()
+        val pinnedNames = pinnedNames()
         val evicted = clipboardImageEvictions(directory.listFiles().orEmpty().filter { it.isFile }
             .map { CachedImageFile(it.name, it.length(), it.lastModified()) }, pinnedNames + keep,
             clipboardImageCacheMb(boardPrefs.getInt(CLIPBOARD_IMAGE_CACHE_MB_KEY, DEFAULT_CLIPBOARD_IMAGE_CACHE_MB)) * 1024L * 1024).toSet()
@@ -346,6 +401,25 @@ class ClipboardImages private constructor(private val context: Context) {
             // Remove references immediately; keep granted files available to receiving apps.
             dismissPreview()
             history = emptyList()
+            save()
+            publish()
+        } }
+    }
+
+    /**
+     * Storage settings 「剪贴板历史 清空」: drop the copied images that are neither fixed nor in a group,
+     * like the text history. Their files go too, except ones copied in the last ten minutes (a receiving app may
+     * still be reading a granted URI); those are reclaimed later.
+     */
+    fun clearUnkept() {
+        scope.launch { mutex.withLock {
+            val kept = pinnedKeys()
+            val dropped = history.filterNot { "image:${it.uri}" in kept }
+            if (dropped.isEmpty()) return@withLock
+            dropped.forEach { dismissPreview(it.uri) }
+            history = history - dropped.toSet()
+            cachedSources.entries.removeAll { entry -> dropped.any { it.uri == entry.value.uri } }
+            reclaimUnreferenced(10 * 60_000L)
             save()
             publish()
         } }
@@ -367,11 +441,15 @@ class ClipboardImages private constructor(private val context: Context) {
     }
 
     fun refresh() {
+        explicitRefreshPending.set(true)
         refreshRequests.trySend(Unit)
     }
 
     private suspend fun refreshNow() {
         mutex.withLock {
+            // Settings and manual refreshes still work with the IME hidden. A queued
+            // gallery notification or keyboard-show event can be discarded after hide.
+            if (!explicitRefreshPending.getAndSet(false) && !keyboardShown) return
             // Disabling the automatic feed does not discard explicitly pinned images.
             val includeRecent = recentScreenshotsEnabled()
             val queried = if (hasPhotoAccess()) runCatching { queryRecentScreenshots(includeRecent) }
@@ -388,7 +466,8 @@ class ClipboardImages private constructor(private val context: Context) {
             // Only a screenshot gets the hint; a photo just taken with the camera is not offered for pasting.
             if (includeRecent) media.filter { it.uri !in hidden && it.label != ScreenshotImageSource.PHOTO_LABEL }
                 .maxByOrNull { it.timestamp }
-                ?.let { previewState.offerScreenshot(it, System.currentTimeMillis()) }
+                ?.takeUnless { it.isKeptImage(pinnedKeys(), history) }
+                ?.let { previewState.offerScreenshot(it, now()) }
             val watch = recentScreenshotsEnabled() && keyboardShown
             if (watch && !observing) {
                 runCatching { context.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, observer) }.onSuccess { observing = true }
@@ -563,20 +642,24 @@ class ClipboardImages private constructor(private val context: Context) {
 
     private fun publish() {
         val screenshotsEnabled = recentScreenshotsEnabled()
-        val publishedImages = retainedClipboardImages(history, media, pinnedKeys(), hidden)
+        val kept = pinnedKeys()
+        preview.value?.takeIf { it.isKeptImage(kept, history) }?.let { dismissPreview(it.uri) }
+        val publishedImages = retainedClipboardImages(history, media, kept, hidden)
         _boardSnapshot.value = ClipboardImageBoardSnapshot(
             publishedImages, screenshotsEnabled, screenshotsEnabled && recentPhotosWanted())
         _recentScreenshotsEnabled.value = screenshotsEnabled
         _screenshotsNeedAccess.value = recentScreenshotsWanted() && !hasPhotoAccess()
         _images.value = publishedImages
         // 历史和最近截图只供手动浏览，不从列表挑一张图片反复弹出。
-        previewState.expire(System.currentTimeMillis())
-        val image = preview.value
         expiry?.cancel()
-        expiry = if (image == null) null else scope.launch {
-            val maxAge = previewState.activeMaxAgeMs
-            delay((image.timestamp + maxAge - System.currentTimeMillis()).coerceIn(1, maxAge))
-            refresh()
+        expiry = previewState.expire(now())?.let { remaining ->
+            scope.launch {
+                var wait = remaining
+                while (true) {
+                    delay(wait)
+                    wait = previewState.expire(now()) ?: break
+                }
+            }
         }
     }
 }

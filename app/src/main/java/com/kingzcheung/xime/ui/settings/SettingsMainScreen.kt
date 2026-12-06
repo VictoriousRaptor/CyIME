@@ -111,6 +111,10 @@ fun SettingsMainContent(
     val waitingModelBytes by com.kingzcheung.xime.model.DefaultModelInstaller.waitingForWifiBytes.collectAsState()
     val updateState by com.kingzcheung.xime.update.AppUpdater.state.collectAsState()
     LaunchedEffect(Unit) { com.kingzcheung.xime.update.AppUpdater.checkIfDue(context) }
+    val skippedUpdate by com.kingzcheung.xime.update.AppUpdater.skipped.collectAsState()
+    val updatePrompt = rememberAppUpdatePrompt()
+    AppUpdatePromptDialogs(updatePrompt)
+    SentenceModelPromptDialog()
     var showReleaseNotesNotice by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         showReleaseNotesNotice = withContext(Dispatchers.IO) { com.kingzcheung.xime.update.ReleaseNotes.shouldPromptNow(context) }
@@ -167,7 +171,17 @@ fun SettingsMainContent(
                     )
                 })
             }
-            pendingUpdate(updateState)?.let { release -> item { AppUpdateHomeNotice(release, onNavigateToAbout) } }
+            pendingUpdate(updateState)
+                // 跳过的版本不在首页提示；已经开始下载的照常显示进度。
+                ?.takeIf { updateState !is com.kingzcheung.xime.update.AppUpdateState.Available ||
+                    !com.kingzcheung.xime.update.AppUpdater.isSkipped(it, skippedUpdate) }
+                ?.let { release ->
+                    item {
+                        AppUpdateHomeNotice(updateState, release,
+                            onShowNotes = { updatePrompt.notesFor = release },
+                            onOpenAbout = onNavigateToAbout)
+                    }
+                }
             if (showReleaseNotesNotice) item {
                 ReleaseNotesHomeNotice(
                     onOpen = {
@@ -184,7 +198,8 @@ fun SettingsMainContent(
                 SettingsSearchResults(searchQuery) { entry ->
                     if (entry.target == SEARCH_TARGET_CUSTOM_LAYOUT) {
                         context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
-                    } else onNavigateToRoute(entry.target)
+                    } else if (entry.target == SEARCH_TARGET_KEY_EDITOR) openKeyEditor(context)
+                    else onNavigateToRoute(entry.target)
                 }
             }
             item {
@@ -442,7 +457,8 @@ internal fun readMainEntryStatus(context: android.content.Context): MainEntrySta
     return MainEntryStatus(
         imeEnabled = isCyimeEnabled(context),
         imeSelected = isCyimeSelected(context),
-        keyboardConnected = com.kingzcheung.xime.service.hasPhysicalTextKeyboard(devices),
+        keyboardConnected = com.kingzcheung.xime.service.hasPhysicalTextKeyboard(devices,
+            com.kingzcheung.xime.settings.HardwareKeyboardPreferences.typedKeyboards(context)),
         themeName = if (glass) context.getString(R.string.status_glass_suffix, theme) else theme,
         sttEnabled = SettingsPreferences.isSttEnabled(context),
     )

@@ -78,11 +78,13 @@ class CursorMagnifierRenderTest {
             cursorMagnifierEnabled = enabled, cursorMagnifierWidthDp = width).save(app)
         KeysConfigHelper.setActiveKeyboardSchema(schema)
         callbacks = KeyboardCallbacks(onKeyPress = { key, _ -> keys += key }, onCandidateSelect = {},
-            onOpenPreeditEditor = preedit?.let { frame -> { reply -> reply(frame) } },
+            preeditEdit = com.kingzcheung.xime.ui.keyboard.PreeditEditCallbacks(
+                onOpenPreeditEditor = preedit?.let { frame -> { reply -> reply(frame) } }),
             onCursorMove = { moves++; caret = (caret + it).coerceIn(0, text.length); editor.setSelection(caret) },
-            readCursorMagnifierText = reader,
-            readCursorMagnifierAnchor = { if (missingAnchor) null else internalCursorMagnifierAnchor(editor, caret) },
-            onCursorMagnifierTracking = { _, active -> tracking += active })
+            cursorMagnifier = com.kingzcheung.xime.ui.keyboard.CursorMagnifierCallbacks(
+                readCursorMagnifierText = reader,
+                readCursorMagnifierAnchor = { if (missingAnchor) null else internalCursorMagnifierAnchor(editor, caret) },
+                onCursorMagnifierTracking = { _, active -> tracking += active }))
         vm = spy(KeyboardViewModel(app))
         val t9 = mock<T9InputController> {
             on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE

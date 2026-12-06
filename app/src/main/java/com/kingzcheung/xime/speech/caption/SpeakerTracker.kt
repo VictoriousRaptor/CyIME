@@ -66,6 +66,22 @@ internal class SpeakerTracker(strictness: Int = 1) {
     private var nextId = 1
     private var unmatched: Window? = null
     private var threshold = thresholdFor(strictness)
+    /**
+     * How many people the reader says are talking (「几个人在说话」); 0 = find out, at most
+     * [AUTO_MAX_PEOPLE]. User 2026-12-01: 「区分说话人太碎了 远超实际说话人数」. In a noisy room, or
+     * as someone moves nearer and further, one voice's prints fall into separate, clearly separated
+     * groups by loudness, and each became a new person (replay with pink noise and ±8 dB swings: two
+     * people shown as four). Knowing the count, the look-back grouping cuts into exactly that many and
+     * nobody new is opened beyond it.
+     */
+    @Volatile var maxPeople = 0
+        @Synchronized set(value) { field = value.coerceIn(0, AUTO_MAX_PEOPLE) }
+    /** People on the page now: automatic ones, plus named or remembered voices that have said something (not the TV, not the holder). */
+    private fun full(): Boolean {
+        val talking = segmentSpeaker.values.toHashSet()
+        val count = speakers.values.count { automatic(it.id) || !it.ignored && it.id != SELF && it.id in talking }
+        return count >= (if (maxPeople > 0) maxPeople else AUTO_MAX_PEOPLE)
+    }
 
     val speakerIds: List<Int> get() = synchronized(this) { speakers.keys.toList() }
     val lastWindowSpeaker: Int get() = synchronized(this) { windows.lastOrNull()?.speaker ?: -1 }
@@ -92,7 +108,7 @@ internal class SpeakerTracker(strictness: Int = 1) {
                 unmatched = null
             } else {
                 val previous = unmatched
-                if (score < CLEARLY_DIFFERENT) {
+                if (score < CLEARLY_DIFFERENT && !full()) {
                     // Nothing like anyone heard so far (through the air: other voices ≈ 0.15–0.23,
                     // the same voice ≥ 0.6): a new person at once, so a short first reply is not lost.
                     val speaker = newSpeaker(print)
@@ -101,7 +117,7 @@ internal class SpeakerTracker(strictness: Int = 1) {
                     windows.addLast(window)
                     while (windows.size > MAX_WINDOWS) windows.removeFirst()
                     return revote(startMs, endMs) + mergeSimilar() + resolve(endMs)
-                } else if (previous != null && similarity(print, previous.print) >= threshold) {
+                } else if (previous != null && similarity(print, previous.print) >= threshold && !full()) {
                     // Two unmatched windows in a row that sound alike: a new person.
                     val speaker = newSpeaker(previous.print)
                     speaker.add(print)
@@ -150,7 +166,7 @@ internal class SpeakerTracker(strictness: Int = 1) {
         // alike each other are a new person (1.5 s of that voice). PC replay 2026-10-21, 20 tight
         // two-person dialogues: missed turn changes 49% → 25% clean, 68% → 52% with room echo;
         // 60 single-voice sessions (up to 50 s, with echo) still never split.
-        if (best.second < PROBE_NEW) {
+        if (best.second < PROBE_NEW && !full()) {
             val last = probes.takeLast(PROBE_RUN)
             if (last.size == PROBE_RUN && last.all { p -> (speakers.values.maxOfOrNull { similarity(p.print, it.centroid) } ?: 0f) < PROBE_NEW } &&
                 (0 until PROBE_RUN).all { i -> (i + 1 until PROBE_RUN).all { j -> similarity(last[i].print, last[j].print) >= threshold } }) {
@@ -280,7 +296,9 @@ internal class SpeakerTracker(strictness: Int = 1) {
                 if (list[i].regrouped && list[j].regrouped) continue
                 if (similarity(list[i].centroid ?: continue, list[j].centroid) >= MERGE_SIMILARITY) { pair = list[i] to list[j]; break@loop }
             }
-            val (keep, drop) = pair ?: return changed
+            val (first, second) = pair ?: return changed
+            // Two automatic people: the earlier number stays (the page never loses its first person).
+            val (keep, drop) = if (automatic(first.id) && automatic(second.id) && second.id < first.id) second to first else first to second
             changed += moveAll(drop, keep)
         }
     }
@@ -405,6 +423,8 @@ internal class SpeakerTracker(strictness: Int = 1) {
             val score = silhouette(sim, groups) - need
             if (score >= 0f && score > chosenScore) { chosen = groups; chosenScore = score }
         }
+        // A count the reader gave decides the grouping: exactly that many (fewer if a group is too small).
+        if (maxPeople > 0) chosen = absorbSmall(cutCount(merges, n, maxPeople), recent)
         val groups = chosen ?: fallback ?: return emptyList()
         // Each group takes the id most of its windows had (one group per id), else a remembered voice
         // it sounds like, else a new person.
@@ -414,6 +434,26 @@ internal class SpeakerTracker(strictness: Int = 1) {
         val taken = HashSet<Int>()
         // Someone the user joined keeps every group that holds a real part of them: no split comes back.
         for ((g, m) in counts) m.filter { (old, c) -> c >= MIN_GROUP && speakers[old]?.joinedByUser == true }.maxByOrNull { it.value }?.let { target[g] = it.key; taken += it.key }
+        // A group holding most of several people is those people joined again (one voice that had been
+        // split): it keeps the earliest number, so the first person on the page never disappears into a
+        // later one. User 2026-11-29: alone, "第 1 个人" then "第 2 个人"; joined, they were called
+        // "第 2 个人" and "第 1 个人" was gone. A remembered or named voice still comes first.
+        // Only someone this stretch decides: most of their windows still kept lie in that one group
+        // (a person heard long before keeps their number whatever a few recent windows say).
+        val held = HashMap<Int, Int>()
+        for (w in windows) held[w.speaker] = (held[w.speaker] ?: 0) + 1
+        val home = HashMap<Int, Int>()
+        for (old in counts.values.flatMap { it.keys }.toSet()) {
+            val (g, m) = counts.maxBy { (_, m) -> m[old] ?: 0 }
+            if (2 * (m[old] ?: 0) > (held[old] ?: 0)) home[old] = g
+        }
+        for ((g, m) in counts) {
+            if (g in target) continue
+            val own = m.filter { (old, c) -> home[old] == g && old !in taken && (c >= MIN_GROUP || old in segmentSpeaker.values) }
+            if (own.size < 2) continue
+            val keep = own.keys.filter { !automatic(it) }.maxByOrNull { own.getValue(it) } ?: own.keys.min()
+            target[g] = keep; taken += keep
+        }
         for ((g, old, _) in counts.flatMap { (g, m) -> m.map { (old, c) -> Triple(g, old, c) } }.sortedByDescending { it.third }) {
             if (g in target) continue
             if (old !in taken || speakers[old]?.joinedByUser == true) { target[g] = old; taken += old }
@@ -428,7 +468,25 @@ internal class SpeakerTracker(strictness: Int = 1) {
             if (g in target) continue
             val c = centroids.getValue(g)
             val known = speakers.values.filter { (it.named || it.ignored) && it.id !in taken }.maxByOrNull { similarity(c, it.centroid) }
-            target[g] = if (known != null && similarity(c, known.centroid) >= threshold) known.id else newSpeaker(c).id
+            if (known != null && similarity(c, known.centroid) >= threshold) { target[g] = known.id; taken += known.id; continue }
+            // A barely separated group nobody owned that sounds as alike as one voice to a group that
+            // has a person is that person's quieter or livelier stretch, not someone new. Replay of real
+            // single-speaker recordings 2026-11-30: such splits were 0.67–0.71 alike with the silhouette
+            // only 0.002–0.02 over the bar, and showed up as "第 2/3/4 个人" who vanished again; real
+            // second voices were at most 0.61 alike, or clearly separated (0.1–0.5 over the bar).
+            // Likewise a group of a few seconds: early in a session a handful of windows split
+            // [5, 3] or [19, 4] passes the silhouette by chance (replay 2026-11-30, single speakers in
+            // a room). Someone really new and that brief is found by the short probes instead.
+            val alike = target.entries.maxByOrNull { similarity(c, centroids.getValue(it.key)) }
+            val size = groups.count { it == g }
+            // Nobody new beyond the count the reader gave (or [AUTO_MAX_PEOPLE]). Joining by likeness alone
+            // does not work: the noisy splits of one voice are 0.42–0.63 alike (replay 2026-12-01), but so
+            // are real second voices through a loudspeaker (up to 0.61), which must stay apart.
+            val near = alike?.let { similarity(c, centroids.getValue(it.key)) } ?: 0f
+            if (alike != null && (size < NEW_GROUP_MIN || full() || chosenScore < WEAK_SPLIT && near >= NEW_GROUP_ALIKE)) {
+                target[g] = alike.value; continue
+            }
+            target[g] = newSpeaker(c).id
             taken += target.getValue(g)
         }
         val before = recent.map { it.speaker }
@@ -445,12 +503,17 @@ internal class SpeakerTracker(strictness: Int = 1) {
         // Automatic people whose every window went elsewhere disappear; their older sentences follow
         // the group that took most of their windows.
         val gone = before.toSet().filter { old -> old in speakers && recent.none { it.speaker == old } && automatic(old) }
+        val absorbed = HashMap<Int, Int>()
         for (old in gone) {
             val into = (0 until n).filter { before[it] == old }.groupingBy { recent[it].speaker }.eachCount().maxByOrNull { it.value }?.key ?: continue
             speakers.remove(old)
             for (w in windows) if (w.speaker == old) w.speaker = into
-            for (entry in segmentSpeaker.entries) if (entry.value == old) { entry.setValue(into); changed += Label(entry.key, into) }
+            var hadSentences = false
+            for (entry in segmentSpeaker.entries) if (entry.value == old) { entry.setValue(into); changed += Label(entry.key, into); hadSentences = true }
+            if (hadSentences) absorbed[into] = minOf(absorbed[into] ?: old, old)
         }
+        // Someone joined into a later number that holds their sentences now: the earlier number stays.
+        for ((into, earliest) in absorbed) if (earliest < into) changed += renumber(into, earliest)
         // Probes in the stretch are judged again against the new averages, then sentences are voted again.
         val from = recent.first().startMs
         val to = recent.last().endMs
@@ -518,7 +581,32 @@ internal class SpeakerTracker(strictness: Int = 1) {
         // their probes become "unsure", which only defers to the windows.
         for (w in windows) if (w.speaker in fragments) w.speaker = speakers.values.maxByOrNull { similarity(w.print, it.centroid) }?.id ?: w.speaker
         for (p in probes) if (p.speaker in fragments) p.speaker = -1
-        return changed
+        // A first short sentence judged a fragment of a later number: the joined voice takes the earlier
+        // number (user 2026-11-29: "第 1 个人" vanished into "第 2 个人" while one person spoke).
+        for ((survivor, from) in into.entries.filter { (f, _) -> (owned[f] ?: 0) > 0 }.groupBy({ it.value }, { it.key })) {
+            val earliest = from.min()
+            if (earliest < survivor && automatic(survivor)) changed += renumber(survivor, earliest)
+        }
+        return changed.associateBy { it.segmentId }.values.toList()
+    }
+
+    /**
+     * An automatic person takes the free, earlier number [to] (someone joined into them had it), so a
+     * merge keeps the number the page showed first. Everything that named [survivor] follows.
+     */
+    private fun renumber(survivor: Int, to: Int): List<Label> {
+        if (to in speakers || !automatic(survivor) || to <= 0 || to >= SELF) return emptyList()
+        val old = speakers.remove(survivor) ?: return emptyList()
+        speakers[to] = Speaker(to).also {
+            it.prints.addAll(old.prints); it.centroid = old.centroid
+            it.ignored = old.ignored; it.named = old.named; it.fromProbes = old.fromProbes
+            it.bornMs = old.bornMs; it.regrouped = old.regrouped; it.joinedByUser = old.joinedByUser
+        }
+        for (w in windows) if (w.speaker == survivor) w.speaker = to
+        for (p in probes) if (p.speaker == survivor) p.speaker = to
+        val moved = ArrayList<Label>()
+        for (entry in segmentSpeaker.entries) if (entry.value == survivor) { entry.setValue(to); moved += Label(entry.key, to) }
+        return moved
     }
 
     companion object {
@@ -548,6 +636,15 @@ internal class SpeakerTracker(strictness: Int = 1) {
             level == 1 -> .45f
             else -> .45f
         }
+
+        /** Most automatic people found when the reader has not said how many talk. */
+        const val AUTO_MAX_PEOPLE = 6
+        /** A group [recluster] would make a new person from joins a group this alike instead (see there). */
+        const val NEW_GROUP_ALIKE = .65f
+        /** Silhouette over its bar below which a cut is a weak split (see [NEW_GROUP_ALIKE]). */
+        const val WEAK_SPLIT = .05f
+        /** Windows (seconds of speech) a group needs before [recluster] makes a new person of it. */
+        const val NEW_GROUP_MIN = 6
 
         /** Windows grouped again by [recluster]: about five minutes of speech. */
         const val RECLUSTER_WINDOWS = 300
@@ -600,6 +697,19 @@ internal class SpeakerTracker(strictness: Int = 1) {
             val parent = IntArray(n) { it }
             fun find(x: Int): Int { var r = x; while (parent[r] != r) r = parent[r]; var y = x; while (parent[y] != r) { val next = parent[y]; parent[y] = r; y = next }; return r }
             for ((a, b, s) in merges) { if (s < level) break; parent[find(b)] = find(a) }
+            return IntArray(n) { find(it) }
+        }
+
+        /** Group of each item when the closest merges are applied until [groups] groups are left. */
+        internal fun cutCount(merges: List<Triple<Int, Int, Float>>, n: Int, groups: Int): IntArray {
+            val parent = IntArray(n) { it }
+            fun find(x: Int): Int { var r = x; while (parent[r] != r) r = parent[r]; return r }
+            var left = n
+            for ((a, b, _) in merges) {
+                if (left <= groups) break
+                val ra = find(a); val rb = find(b)
+                if (ra != rb) { parent[rb] = ra; left-- }
+            }
             return IntArray(n) { find(it) }
         }
 

@@ -59,7 +59,41 @@ class CustomKeyboardLayoutTest {
         // qw、er 两组：点按的代表字母和长按选的另一个字母都能打（不用整表 xlit，xlit 会把 wen 解成“额”）。
         assertEquals(listOf("derive/[w]/q/", "derive/[r]/e/"), algebra.items.takeLast(2).map { (it as YamlScalar).content })
         assertFalse(algebra.items.any { (it as YamlScalar).content.startsWith("xlit/abcdefghijklmnopqrstuvwxyz/") })
+        // 拼错的写法降成 fuzz（as 合并时 hso 撞上 hao，haole 出瘦了）；它前面的 v/u 写法仍是 derive。
+        val rules = algebra.items.map { (it as YamlScalar).content }
+        assertTrue(rules.contains("fuzz/([zcs])h([aeiu])\$/\$1\$2h/"))
+        assertFalse(rules.any { it.startsWith("derive/([zcs])h") })
+        assertTrue(rules.contains("derive/^([jqxy])u/\$1v/"))
         assertEquals(layout.name, (entry(entry(node, "schema") as YamlMap, "name") as YamlScalar).content)
+    }
+    @Test fun upgradedWeKeyKeepsOrdinaryTapsAndSeparatesExactWFromE() {
+        val base = File("build/generated/chinese-assets/rime_ice/rime_ice.schema.yaml").readText()
+        val layout = CustomKeyboardLayout.fresh().merge("w")
+        val previous = layout.schema(base).lineSequence().filterNot {
+            it.startsWith("  cyime_exact_letters:") || it.startsWith("    - \"derive/^(.{") && it.contains("})w(.*)")
+        }.joinToString("\n")
+        val current = checkNotNull(CustomKeyboardLayouts.refreshedSchema(base, previous, layout))
+        assertNotEquals(previous, current)
+        assertEquals(layout.schema(base), current)
+        assertEquals(current, CustomKeyboardLayouts.refreshedSchema(base, current, layout))
+        assertEquals("w", layout.gestures(emptyMap()).getValue("we").tap?.value)
+        assertEquals("ww", layout.encode("we"))
+
+        val speller = (Yaml.default.parseToYamlNode(current) as YamlMap).get<YamlMap>("speller")!!
+        val pair = speller.get<YamlScalar>("cyime_exact_letters")!!.content
+        assertEquals(2, pair.length)
+        assertEquals('w', pair.first())
+        val exact = pair.last()
+        assertFalse(exact in speller.get<YamlScalar>("alphabet")!!.content)
+        // 只模拟本布局追加的派生。先把 e 派生为 w 再给 w 加别名，会把 e 错收进左滑结果。
+        val rules = speller.get<YamlList>("algebra")!!.items.takeLast(7).map { (it as YamlScalar).content }
+        fun spellings(input: String) = rules.fold(setOf(input)) { previousCodes, rule ->
+            val (_, pattern, replacement) = rule.split('/')
+            previousCodes + previousCodes.map { Regex(pattern).replace(it, replacement) }
+        }
+        assertEquals(setOf("e", "w"), spellings("e"))
+        assertEquals(setOf("w", exact.toString()), spellings("w"))
+        assertEquals(setOf("wei", "wwi", "${exact}ei", "${exact}wi"), spellings("wei"))
     }
     @Test fun legacyTransliterationIsReplacedByPerGroupDerivation() {
         val layout = CustomKeyboardLayout.fresh().merge("q").merge("e")
@@ -179,6 +213,24 @@ class CustomKeyboardLayoutTest {
         assertEquals(1.2f, widened.withWidth(CustomKeyboardLayout.EMPTY_SLOT, 1.2f)
             .setSemicolonEnabled(true).widthOf(";"), 0.0001f)
     }
+    @Test fun sideWidthsStayLocalAndNeverBecomeInputKeys() {
+        val original = CustomKeyboardLayout.fresh().copy(rows =
+            "qw,e,rt,yu,i,op/a,sd,fg,hj,k,l/z,x,cv,bn,m".split('/').map { it.split(',') })
+        val edited = original.withWidth("@shift", 2.4f).withWidth("@delete", 1.1f)
+        assertTrue(edited.valid())
+        assertEquals(original.typingRows(), edited.typingRows())
+        assertEquals(original.mergedGroups, edited.mergedGroups)
+        assertEquals(original.encode("abcdefghijklmnopqrstuvwxyz"), edited.encode("abcdefghijklmnopqrstuvwxyz"))
+        assertEquals(edited, edited.swap("@shift", "x").merge("@delete").split("@shift"))
+        assertEquals(edited, edited.withWidth("@shift", Float.NaN).withWidth("@other", 1f))
+        assertNull(original.sideWidth("@shift"))
+        assertEquals(2.4f, edited.sideWidth("@shift")!!, .001f)
+        assertEquals(1.1f, edited.sideWidth("@delete")!!, .001f)
+        val restored = edited.copy(widths = edited.widths - "@shift")
+        assertNull(restored.sideWidth("@shift"))
+        assertEquals(edited.sideWidth("@delete"), restored.sideWidth("@delete"))
+    }
+
     @Test fun savedWidthsLoadSanitizedAndOldLayoutsKeepDefaultWidths() {
         val dir = tmp.newFolder()
         val context = mock<Context>(); whenever(context.filesDir).thenReturn(dir)
@@ -189,11 +241,13 @@ class CustomKeyboardLayoutTest {
         val old = CustomKeyboardLayouts.load(context).single()
         assertTrue(old.widths.isEmpty())
         assertEquals(1f, old.widthOf("l"), 0.0001f)
-        file.writeText("""[{"formatVersion":3,"id":"$id","name":"调宽","rows":"$rows","widths":{"l":1.4,"zz":9,"s":7}}]""")
+        file.writeText("""[{"formatVersion":3,"id":"$id","name":"调宽","rows":"$rows","widths":{"l":1.4,"zz":9,"s":7,"@shift":1.8,"@delete":0.1}}]""")
         val loaded = CustomKeyboardLayouts.load(context).single()
         assertEquals(1.4f, loaded.widthOf("l"), 0.0001f)
         // 不在布局里的键丢掉，超出范围的收到上限。
         assertFalse("zz" in loaded.widths)
+        assertEquals(1.8f, loaded.sideWidth("@shift")!!, .001f)
+        assertEquals(CustomKeyboardLayout.MIN_SIDE_WIDTH, loaded.sideWidth("@delete")!!, .001f)
         assertEquals(CustomKeyboardLayout.MAX_WIDTH, loaded.widthOf("s"), 0.0001f)
     }
     @Test fun lightDarkAndColoredThemesHaveReadableVowelsAndMovedKeys() {

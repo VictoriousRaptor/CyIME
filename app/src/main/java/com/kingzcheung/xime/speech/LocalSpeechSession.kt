@@ -319,7 +319,7 @@ internal class LocalSpeechSession(
             val samples = pcm.copyOfRange(start, end)
             val part = if (needsSenseVoice) senseVoiceFirstPass(samples) else engine.refinePunctuated(samples)
             if (engine.lockedChinese && hasForeignScript(part)) return skip("foreign-script")
-            whole.update(++id, part, SpeechBoundary.PAUSE)
+            whole.update(++id, part, wholeSessionBoundary(end, sessionSamples, sessionPauses))
         }
         if (abandoned.get() || System.nanoTime() > budgetEnd) return skip("over-budget(${sessionSamples / 16000}s audio)")
         val (first, shown) = synchronized(outputLock) { previews.text() to transcript.text() }

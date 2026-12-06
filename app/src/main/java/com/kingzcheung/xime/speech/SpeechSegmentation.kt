@@ -115,6 +115,14 @@ internal fun wholeSessionChunks(total: Int, pauses: List<Int>, maxSamples: Int =
     return chunks
 }
 
+internal fun wholeSessionBoundary(end: Int, total: Int, pauses: List<Int>): SpeechBoundary = when {
+    end == total -> SpeechBoundary.STOP
+    end in pauses -> SpeechBoundary.PAUSE
+    else -> SpeechBoundary.LIMIT
+}
+
+private const val PAUSE_TAIL_FRAMES = 8 // 256 ms of a pause stay with the sentence before it
+
 /** 32 ms acoustic frames, 1024 ms pre-roll, adaptive pauses. Every sample is decoded at most once. */
 internal class SpeechSegmenter(
     private val detector: SpeechDetector,
@@ -124,6 +132,14 @@ internal class SpeechSegmenter(
     private val minimumPauseMs: Int = 0,
     private val useEnergyPause: Boolean = true,
     private val resetDetectorOnPause: Boolean = false,
+    /**
+     * At a pause, keep only the first [PAUSE_TAIL_FRAMES] quiet frames in the ended region and hand
+     * the rest of the pause to the next region as pre-roll. Silero often hears a soft first word
+     * ("下面我们…", "看远处…") as silence; it then ended the previous region's pause, was decoded
+     * there as noise and was lost, because the pre-roll restarted empty after every cut. Only for
+     * sessions whose final text comes from re-reading the region (each sample still decoded once).
+     */
+    private val carryPauseTail: Boolean = false,
 ) {
     private val energy = SpeechEnergyGate()
     private val preRoll = ArrayDeque<FloatArray>()
@@ -190,11 +206,18 @@ internal class SpeechSegmenter(
     }
 
     private fun finish(reason: SpeechBoundary) {
-        val all = FloatArray(samples)
+        // Replay 2026-11-30 (real recordings joined with 0.25–1.5 s pauses, SenseVoice per region,
+        // against reading each recording whole): 4.7% → 3.4% characters wrong.
+        val carried = if (carryPauseTail && reason == SpeechBoundary.PAUSE)
+            (quietFrames - PAUSE_TAIL_FRAMES).coerceIn(0, audio.size - 1) else 0
+        val kept = audio.subList(0, audio.size - carried)
+        val all = FloatArray(kept.sumOf { it.size })
         var offset = 0
-        audio.forEach { it.copyInto(all, offset); offset += it.size }
+        kept.forEach { it.copyInto(all, offset); offset += it.size }
+        val tail = audio.subList(audio.size - carried, audio.size).toList()
         onEnd(id, all, reason)
         audio.clear(); preRoll.clear(); samples = 0; quietFrames = 0; speaking = false
+        preRoll.addAll(tail)
         // A real pause can clear loudness history before a softer speaker. A forced cut
         // must keep VAD warm so continuous speech is not treated as a new recording.
         if (resetDetectorOnPause && reason == SpeechBoundary.PAUSE) detector.reset()
@@ -251,7 +274,10 @@ private fun keepSpeechMarks(text: String): String {
         // Digits are neutral: "版本 1.14。" stays Chinese, "version 2." stays ASCII.
         val word = out.lastOrNull { !it.isDigit() && it != ' ' && it != '.' }
         if (left != null) {
-            if (word != null && word.code < 128 && word.isLetter()) {
+            // A Latin suffix does not turn a Chinese sentence into English (“流量还剩50个G。”).
+            // Keep the existing comma rule and stop at the preceding sentence boundary.
+            val chinesePeriod = best == '。' && out.currentSentenceHasHan()
+            if (!chinesePeriod && word != null && word.code < 128 && word.isLetter()) {
                 out.append(when (best) { '，', '、' -> ','; '。' -> '.'; '？' -> '?'; '！' -> '!'; '；' -> ';'; else -> ':' })
                 if (j < text.length) out.append(' ')
             } else out.append(best)
@@ -259,6 +285,17 @@ private fun keepSpeechMarks(text: String): String {
         i = j
     }
     return out.toString().trim()
+}
+
+private fun StringBuilder.currentSentenceHasHan(): Boolean {
+    for (index in lastIndex downTo 0) {
+        when (this[index]) {
+            in '一'..'鿿', in '㐀'..'䶿' -> return true
+            '。', '！', '？', '!', '?', '\n' -> return false
+            '.' -> if (getOrNull(index + 1)?.isDigit() != true) return false
+        }
+    }
+    return false
 }
 
 private fun cleanSpeechTextOnly(text: String): String {

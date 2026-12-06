@@ -113,10 +113,12 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                 ?: return false
         }
         val changesSchema = targetSchema != currentSchema
+        val englishSource = if (target == InputLanguage.ENGLISH && englishTarget?.asciiMode == false)
+            service.uiState.value.nativeKeyboardLayout() else null
         if (changesSchema && service.japaneseInputController.commit() && service.keyRouter.hasPendingCandidateCommit) return false
         val candState = service.candidateState.value
         val pendingEnglish = candState.pendingEnglishText
-        FileLogger.i(XimeInputMethodService.TAG, "switchInputMethod: start, pendingEnglish='${if (pendingEnglish.isEmpty()) '-' else pendingEnglish}', isComposing=${candState.isComposing}, candidates=${candState.candidates.size}")
+        FileLogger.i(XimeInputMethodService.TAG, "switchInputMethod: start, pendingEnglishLen=${pendingEnglish.length}, isComposing=${candState.isComposing}, candidates=${candState.candidates.size}")
         if (pendingEnglish.isNotEmpty()) {
             // 英文直接上屏模式：编码字符已逐字落盘，切模式只需结束本轮输入（清状态），
             // 不可再 commitText 否则会重复输出整个词。
@@ -181,6 +183,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             val ascii = service.rimeEngine.isAsciiMode()
             FileLogger.i(XimeInputMethodService.TAG, "switchInputMethod: rime ascii=$ascii, ui before=${service.uiState.value.isAsciiMode}")
             service.uiState.value = service.uiState.value.copy(isAsciiMode = ascii,
+                englishWordSourceLayout = englishSource,
                 currentSchemaId = service.rimeEngine.getCurrentSchema(),
                 schemaName = switchedName ?: service.uiState.value.schemaName)
             val keepHandwriting = changesSchema && handwritingOpen()
@@ -209,7 +212,11 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             )
             reopenHandwriting(keepHandwriting, target)
         }
-        if (changesSchema) service.japaneseInputController.cancel()
+        if (changesSchema) {
+            // Rime 切方案会重置 emoji 等开关。九键按数字走独立队列，不能等字母键再同步。
+            service.sessionController.applyCandidateOptions()
+            service.japaneseInputController.cancel()
+        }
         return true
     }
     
@@ -334,6 +341,16 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             "SelectAll ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} " +
                 "options=0x${Integer.toHexString(info?.imeOptions ?: 0)} $message")
     })
+    private val editorPaste = EditorPaste(
+        readClipboardText = { service.clipboardTextForPaste() },
+        commit = { text -> service.commitPastedText(text); service.hideClipboardSuggestionsAfterPaste() },
+        schedule = { delay, check -> service.mainHandler.postDelayed(check, delay) },
+        unschedule = { check -> service.mainHandler.removeCallbacks(check) },
+        log = { message ->
+            val info = service.currentInputEditorInfo
+            FileLogger.w(XimeInputMethodService.TAG, "Paste ${info?.packageName} type=0x${Integer.toHexString(info?.inputType ?: 0)} $message")
+        },
+    )
     private val pendingCursorSteps = PendingCursorSteps()
     private val japaneseKanaComposer = JapaneseKanaComposer()
     private var japaneseKanaSession = Long.MIN_VALUE
@@ -401,7 +418,24 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             withContext(Dispatchers.Main) {
                 if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession ||
                     service.uiState.value.currentSchemaId != profileId) return@withContext
-                if (committed.isNotEmpty()) service.commitText(committed.toString())
+                if (committed.isNotEmpty()) {
+                    val text = committed.toString()
+                    val digitSpec = if (before.isEmpty() && service.textCommit.digitSeparatorContextAllowed())
+                        DigitSeparatorGuess.specFor(text, japanese = true)?.takeIf {
+                            DigitSeparatorGuess.digitBefore(runCatching { original.getTextBeforeCursor(1, 0) }.getOrNull())
+                        } else null
+                    if (digitSpec != null && SettingsPreferences.isDigitSmartPunctuationEnabled(service)) {
+                        service.commitText(digitSpec.half.toString())
+                        service.digitSeparatorGuess.arm(digitSpec.half, digitSpec.full)
+                    } else {
+                        val directCaret = if (digitSpec != null) DigitSeparatorGuess.collapsedCaret(original) else null
+                        service.commitText(text)
+                        if (digitSpec != null) {
+                            service.digitSeparatorGuess.armDirectFullWidth(
+                                original, directCaret, digitSpec.full, digitSpec.half, SystemClock.uptimeMillis())
+                        }
+                    }
+                }
                 service.sessionController.updateUIWithResult(
                     transformed?.let { finalResult.copy(candidates = it.candidates.toTypedArray()) } ?: finalResult,
                     transformed?.actions ?: emptyList(),
@@ -554,6 +588,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
      * 剪切能用、复制没反应，用户 11-09 转述 MT 管理器）时，键盘把选中的字写进系统剪贴板。
      */
     private fun copySelection(connection: InputConnection) {
+        if (!com.kingzcheung.xime.settings.IncognitoState.passwordField && connection.hasEmptySelection()) return
         if (connection.performContextMenuAction(android.R.id.copy)) return
         // 密码框不让复制是应用有意的，键盘不替它复制。
         if (com.kingzcheung.xime.settings.IncognitoState.passwordField) return
@@ -564,12 +599,54 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         }.onFailure { Log.w("ImeSchemaController", "Could not copy the selection", it) }
     }
 
+    /**
+     * 编辑面板的「剪切」。先交给应用；应用不接剪切菜单时，键盘把选中的字写进系统剪贴板再删掉（和 [copySelection] 同一规则）。
+     */
+    private fun cutSelection(connection: InputConnection) {
+        if (!com.kingzcheung.xime.settings.IncognitoState.passwordField && connection.hasEmptySelection()) return
+        if (connection.performContextMenuAction(android.R.id.cut)) return
+        if (com.kingzcheung.xime.settings.IncognitoState.passwordField) return
+        val selected = connection.getSelectedText(InputConnection.GET_TEXT_WITH_STYLES)?.takeIf { it.isNotEmpty() } ?: return
+        val copied = runCatching {
+            val clipboard = service.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, selected))
+        }.onFailure { Log.w("ImeSchemaController", "Could not cut the selection", it) }.isSuccess
+        // 没写进剪贴板就不删，免得字丢了。
+        if (copied) connection.commitText("", 1)
+    }
+
+    /** 粘贴：先交给应用，应用不接或没粘上时输入法读剪贴板上屏，见 [EditorPaste]。键盘自己的输入框照旧交给它自己。 */
+    private fun pasteClipboard(connection: InputConnection, plain: Boolean) {
+        service.dismissPredictionsForPaste()
+        if (service.uiState.value.inputTarget.isInternal) {
+            val accepted = connection.performContextMenuAction(if (plain) android.R.id.pasteAsPlainText else android.R.id.paste)
+            if (accepted) service.hideClipboardSuggestionsAfterPaste()
+            return
+        }
+        val session = service.uiState.value.inputSessionId
+        val pasted = editorPaste.paste(connection, plain) {
+            service.currentInputConnection === connection && service.uiState.value.inputSessionId == session &&
+                !service.uiState.value.inputTarget.isInternal && !service.candidateState.value.isComposing
+        }
+        if (pasted) service.hideClipboardSuggestionsAfterPaste()
+        else if (plain) Toast.makeText(service, "剪贴板里没有文字", Toast.LENGTH_SHORT).show()
+    }
+
     // 编辑面板的所有动作与选择、移光标同一个按键队列、同一个输入框，按点的顺序执行（审计 F05：
     // 以前全选/复制/剪切/粘贴/撤销直接作用于当前连接，排在前面的扩选还没执行就剪了旧选区）。
     internal fun handleToolbarEditingAction(action: String) {
         if (service.currentInputConnection == null) return
         if (action != "select_all") selectAllGuard.cancel()
-        if (service.isTerminalEditor()) {
+        // 编辑面板长按段尾/段首（11-30）：发真的 Tab / Shift+Tab 键，由输入框自己决定是缩进、补全还是跳到下一格。
+        EditorTabKey.backwardFor(action)?.let { backward ->
+            val target = service.uiState.value.inputTarget
+            if (target.isInternal) {
+                // 键盘自己的输入框收不到发过去的按键：多行的直接插一个制表符，单行的（搜索框）没有下一格，不做什么。
+                if (!backward && editorIsMultiLine()) editCursor { it.commitText("\t", 1) }
+            } else editCursor { EditorTabKey.send(it, backward) }
+            return
+        }
+        if (service.isTerminalEditor() && !selectsInTerminalTypedTextBox(action)) {
             val key = TerminalEditor.keyForEditingAction(action)
             when {
                 key != null -> editCursor { TerminalEditor.sendKeys(it, key) }
@@ -588,14 +665,8 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             "newline" -> editCursor { service.keyRouter.performIdleEnter(it, shift = true) }
             "select_all" -> editCursor { selectAllGuard.selectAll(it) }
             "copy" -> editCursor { copySelection(it) }
-            "cut" -> editCursor { it.performContextMenuAction(android.R.id.cut) }
-            "paste", "paste_plain" -> editCursor {
-                service.dismissPredictionsForPaste()
-                val plain = action == "paste_plain"
-                val accepted = it.performContextMenuAction(if (plain) android.R.id.pasteAsPlainText else android.R.id.paste)
-                if (accepted) service.hideClipboardSuggestionsAfterPaste()
-                if (plain && !accepted) Toast.makeText(service, "当前输入框不支持粘贴纯文本", Toast.LENGTH_SHORT).show()
-            }
+            "cut" -> editCursor { cutSelection(it) }
+            "paste", "paste_plain" -> editCursor { pasteClipboard(it, plain = action == "paste_plain") }
             "select_begin" -> editCursor { editorCursor.beginSelection(it) }
             "select_end" -> editCursor(finishComposition = false) { editorCursor.endSelection(it) }
             "select_reset" -> editCursor(finishComposition = false) { editorCursor.resetSelection() }
@@ -614,6 +685,18 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                     internalEditorLines())
             }
         }
+    }
+
+    /** 见 [TerminalEditor.selectsLikeTextBox]。全选、开始选择时记一行（只记应用包名、输入类型和走了哪条路），真机核对用。 */
+    private fun selectsInTerminalTypedTextBox(action: String): Boolean {
+        val connection = service.currentInputConnection ?: return false
+        val info = service.currentInputEditorInfo ?: return false
+        val textBox = TerminalEditor.selectsLikeTextBox(action, info.inputType, connection)
+        // 真机核对用：选择、全选在这类框里走了哪条路（读不出文字的照旧按终端，什么都不发）。
+        if (action == "select_all" || action == "select_begin")
+            FileLogger.w(XimeInputMethodService.TAG, "Terminal-type editor ${info.packageName} " +
+                "type=0x${Integer.toHexString(info.inputType)}: $action ${if (textBox) "as text box" else "unreadable, as terminal"}")
+        return textBox
     }
 
     /**
@@ -676,6 +759,8 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     internal fun switchSchema(schemaId: String, stayInHandwriting: Boolean = true, quiet: Boolean = false,
                               fromPending: Boolean = false) {
         if (service.editorInputPolicy.locksNativeInput) return
+        // 等着换的方案还没好，用户又点了别的：不等了，「正在准备」跟着去掉。
+        if (!fromPending && pendingSchema != null && pendingSchema != schemaId) clearPending()
         if (schemaId == com.kingzcheung.xime.settings.InputModes.ENGLISH) {
             service.keyRouter.postRimeJob {
                 // 点的是「英文 · 直接输入」：记下这个选择，之后语言键切英文也用直接输入（不是单词方案）。
@@ -736,6 +821,8 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             try {
                 val targetLanguage = InputModes.languageOf(schemaId, service.uiState.value.schemas)
                 if (targetLanguage !in LanguagePreferences.enabled(service)) return@postRimeJob
+                val englishSource = if (targetLanguage == InputLanguage.ENGLISH)
+                    service.uiState.value.nativeKeyboardLayout() else null
                 applyPageSizeSetting(schemaId)
                 if (!service.rimeEngine.switchSchema(schemaId)) {
                     // 刚打开的方案还在部署（引擎在编译）：不是失败，记下来，好了自动换上。
@@ -745,8 +832,8 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                         when {
                             preparing -> holdUntilPrepared(schemaId)
                             fromPending -> failPending(schemaId, RimeConfigHelper.deploymentProblem(service)
-                                .ifEmpty { "方案还没应用好" } + "；一直不行到「已安装的方案」点「重新部署(修复)」")
-                            else -> Toast.makeText(service, "方案还没应用好，请稍等再试；一直不行到「已安装的方案」点「重新部署(修复)」",
+                                .ifEmpty { "方案尚未生效" } + "。若问题仍然存在，请在「已安装的方案」中点击「重新部署(修复)」")
+                            else -> Toast.makeText(service, "方案尚未生效，请稍后重试。若问题仍然存在，请在「已安装的方案」中点击「重新部署(修复)」",
                                 Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -772,6 +859,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                         com.kingzcheung.xime.settings.InputModes.selectProfile(service, it)
                     }
                     service.uiState.value = service.uiState.value.copy(isAsciiMode = false, currentSchemaId = schemaId,
+                        englishWordSourceLayout = englishSource,
                         schemaName = switchedName)
                     model.switchMain(com.kingzcheung.xime.keyboard.MainType.FULL)
                     model.dispatch(com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(false, schemaId))
@@ -783,6 +871,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                 // 显示状态同步后再回写标点宽度：此处 uiState 可能还残留英文态，
                 // 显式 asciiMode=false，保证中文/日文方案按用户选择输出标点。
                 service.sessionController.applyPunctuationWidth(asciiMode = false)
+                service.sessionController.applyCandidateOptions()
             } catch (e: Exception) {
                 FileLogger.e(XimeInputMethodService.TAG, "Failed to switch schema", e)
             }
@@ -810,7 +899,19 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         service.uiState.value = service.uiState.value.copy(schemePreparing = schemeName(schemaId))
         pendingTimeout?.cancel()
         pendingTimeout = service.serviceScope.launch {
-            kotlinx.coroutines.delay(PENDING_SWITCH_LIMIT_MS)
+            // 不只等「方案应用完」和「键盘重新准备好」这两个通知：改模糊音、自定义布局是在输入队列里直接部署的，
+            // 两个通知都不发，以前要等满 3 分钟才报没换上（11-25 用户：改完模糊音点中文 26 键，一直「正在准备」）。
+            // 部署停了、键盘也能打字了就换。
+            val deadline = android.os.SystemClock.uptimeMillis() + PENDING_SWITCH_LIMIT_MS
+            while (pendingSchema == schemaId && android.os.SystemClock.uptimeMillis() < deadline) {
+                kotlinx.coroutines.delay(PENDING_POLL_MS)
+                if (pendingSchema == schemaId && pendingCanResume(com.kingzcheung.xime.rime.SchemaChangeApplier.applying.value,
+                        service.rimeEngine.isMaintaining(), service.uiState.value.isDeploying,
+                        service.inputReadiness.ticket() != null)) {
+                    resumePendingSwitch()
+                    return@launch
+                }
+            }
             if (pendingSchema == schemaId) failPending(schemaId, "准备了 3 分钟还没好，稍后再点一次")
         }
     }
@@ -822,10 +923,16 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         if (service.uiState.value.schemePreparing != null) service.uiState.value = service.uiState.value.copy(schemePreparing = null)
     }
 
+    /** 「正在准备」里点了「先不换」。 */
+    internal fun cancelPendingSwitch() {
+        pendingSchema?.let { FileLogger.w(XimeInputMethodService.TAG, "pending switch to $it cancelled by user") }
+        clearPending()
+    }
+
     private fun failPending(schemaId: String, reason: String) {
         clearPending()
         FileLogger.w(XimeInputMethodService.TAG, "pending switch to $schemaId failed: $reason")
-        Toast.makeText(service, "「${schemeName(schemaId)}」没换上：$reason", Toast.LENGTH_LONG).show()
+        Toast.makeText(service, "无法切换到「${schemeName(schemaId)}」：$reason", Toast.LENGTH_LONG).show()
     }
 
     /** 部署完、键盘重新准备好（[XimeInputMethodService.initRimeEngine] 末尾）：有等着的方案就换上。 */
@@ -884,5 +991,14 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     private companion object {
         /** 等部署最多这么久；首次编译大词库也就一两分钟。 */
         const val PENDING_SWITCH_LIMIT_MS = 180_000L
+        /** 等着的方案多久看一次部署停了没有。 */
+        const val PENDING_POLL_MS = 300L
     }
 }
+
+/**
+ * 点了还在部署的方案、等着换上时：没有方案在应用、引擎没在编译、键盘不在重新准备、按键能进队列，就可以换了。
+ * 不管这次部署是谁发起的（方案启停、模糊音、自定义布局、重新部署）。
+ */
+internal fun pendingCanResume(applying: Boolean, maintaining: Boolean, deploying: Boolean, inputReady: Boolean): Boolean =
+    !applying && !maintaining && !deploying && inputReady

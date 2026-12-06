@@ -16,10 +16,13 @@ object AssociationManager {
     private var fusionEngine: NgramFusionEngine? = null
     private val mutex = Mutex()
     private val generation = java.util.concurrent.atomic.AtomicLong()
+    internal val learningGeneration: Long get() = generation.get()
     
     private var learningCache: UserNgramCache? = null
     private fun learningCache(ctx: Context): UserNgramCache = synchronized(this) {
-        learningCache ?: UserNgramCache(ctx.applicationContext).also { learningCache = it }
+        val app = ctx.applicationContext
+        // 关闭联想后仍可导入学习数据。同目录复用尚未落盘的学习，切换数据目录时不能写回旧位置。
+        learningCache?.takeIf { it.belongsTo(app) } ?: UserNgramCache(app).also { learningCache = it }
     }
     
     suspend fun initialize(ctx: Context): Boolean {
@@ -83,8 +86,9 @@ object AssociationManager {
         else -> false
     }
 
-    fun recordInput(text: String) {
-        fusionEngine?.recordUserInput(text)
+    /** [preceding]、[previousCommit] 见 [UserNgramCache.recordInput]。 */
+    fun recordInput(text: String, preceding: String = "", previousCommit: String = "", wordContext: String = "") {
+        fusionEngine?.recordUserInput(text, preceding, previousCommit, wordContext)
     }
     
     /** Keyboard hidden: save typed observations now (typing saves at most every 30 s). */
@@ -108,6 +112,28 @@ object AssociationManager {
         cache.importData(data, merge)
     }
     
+    /** 联想开着时复用上屏词表，关闭时只读切词所需的资源，不开启联想或写入个人学习。 */
+    internal suspend fun importLexicon(ctx: Context): LearningLexicon = withContext(Dispatchers.IO) {
+        fusionEngine?.let { return@withContext it.learningLexicon }
+        val table = try {
+            NgramFusionEngine.openTextAsset(ctx.applicationContext, WordContinuationTable.ASSET).use(WordContinuationTable::read)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
+        } catch (e: Exception) {
+            Log.e(TAG, "Word continuation table failed to load for text import", e)
+            null
+        }
+        // prepareWordAssociations 会跳过基础表已有的二字上文。少了它们，「明天开会」会被切成「明天开 / 会」。
+        val knownPair = try {
+            NgramFusionEngine.openTextAsset(ctx.applicationContext, BaseAssociationModel.ASSET)
+                .use(BaseAssociationModel::readTwoCharacterContexts)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
+        } catch (e: Exception) {
+            Log.e(TAG, "Base contexts failed to load for text import", e)
+            null
+        }
+        LearningLexicon.load(ctx.applicationContext, table, knownPair)
+    }
+
     fun getCacheSize(): Int = fusionEngine?.getCacheSize() ?: 0
     
     fun isInitialized(): Boolean = fusionEngine != null

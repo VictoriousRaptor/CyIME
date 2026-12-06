@@ -165,6 +165,7 @@ interface ClipboardDao {
     @Query("UPDATE clipboard_entries SET consumed = 1 WHERE id = :id")
     suspend fun markConsumed(id: Long)
 
+    /** Empties the whole table, fixed and grouped records too: instrumented tests only, never app code. */
     @Query("DELETE FROM clipboard_entries")
     suspend fun deleteAll()
 
@@ -180,7 +181,7 @@ interface ClipboardDao {
 
     /**
      * A copy already in history (ends' whitespace ignored) moves to the top, taking the new copy's exact
-     * text; a fixed record keeps its text. A new one is added. One record per text remains. True when added.
+     * text; fixed and grouped records keep their text. A new one is added. One record per text remains. True when added.
      */
     @Transaction
     suspend fun upsert(text: String, now: Long, searchKey: String = "", fromDevice: Boolean = false,
@@ -189,15 +190,15 @@ interface ClipboardDao {
         val keep = when {
             existing == null -> insert(ClipboardEntry(text = text, timestamp = now, searchKey = searchKey,
                 fromDevice = fromDevice, sensitive = sensitive))
-            !existing.isPinned && existing.text != text -> existing.id.also { replaceCopiedText(it, text, searchKey, now) }
+            !existing.isPinned && !existing.grouped && existing.text != text -> existing.id.also { replaceCopiedText(it, text, searchKey, now) }
             else -> existing.id.also { refreshCopiedItem(it, now) }
         }
         // Copied here again: a received record becomes this device's own. A received copy of text
         // already here only moves it up.
         if (existing != null && existing.fromDevice && !fromDevice) setFromDevice(keep, false)
         // The latest copy decides: copied as a password, the record is hidden (and expires); copied
-        // again from an ordinary place, an unfixed one is ordinary again. A fixed one stays hidden.
-        if (existing != null && existing.sensitive != sensitive && (sensitive || !existing.isPinned)) {
+        // again from an ordinary place, a history item is ordinary again. Fixed and grouped ones stay hidden.
+        if (existing != null && existing.sensitive != sensitive && (sensitive || (!existing.isPinned && !existing.grouped))) {
             setSensitive(keep, sensitive)
             if (sensitive) setSearchKey(keep, "")
         }
@@ -292,11 +293,12 @@ interface ClipboardDao {
         insert(ClipboardEntry(text = text, code = code, timestamp = now, isPinned = true, searchKey = searchKey))
 
     /**
-     * Text added from a group's tab: the record holding this text (fixed or not) moves up, otherwise a
-     * new one; it is not fixed. The caller puts it into the group. Returns its id.
+     * A group normally keeps the existing pin state. For 收藏, apply the same text/code
+     * deduplication as 新增固定 and save both flags in this transaction.
      */
     @Transaction
-    suspend fun addToGroup(text: String, code: String, now: Long, searchKey: String = ""): Long {
+    suspend fun addToGroup(text: String, code: String, now: Long, searchKey: String = "", pin: Boolean = false): Long {
+        if (pin) return addPinned(text, code, now, searchKey).also { setGrouped(listOf(it), true) }
         val existing = findSameText(text)
         val id = existing?.id?.also { refreshCopiedItem(it, now) }
             ?: insert(ClipboardEntry(text = text, code = code, timestamp = now, searchKey = searchKey, grouped = true))
@@ -308,25 +310,34 @@ interface ClipboardDao {
     @Query("UPDATE clipboard_entries SET grouped = :grouped WHERE id IN (:ids)")
     suspend fun setGrouped(ids: List<Long>, grouped: Boolean)
 
-    @Query("UPDATE clipboard_entries SET grouped = 0 WHERE grouped = 1")
-    suspend fun ungroupAll()
+    /** Marks [ids] as in a group. Only ever adds marks: a mark goes only when the user takes the record out ([unmarkGrouped]). */
+    @Query("UPDATE clipboard_entries SET grouped = 1 WHERE id IN (:ids)")
+    suspend fun markGrouped(ids: List<Long>)
 
-    /** The [grouped] marks follow the group preferences: exactly [ids] are in a group. */
+    /** The user took [ids] out of their group (or deleted the group): ordinary history again, unless fixed. */
+    @Query("UPDATE clipboard_entries SET grouped = 0 WHERE id IN (:ids)")
+    suspend fun unmarkGrouped(ids: List<Long>)
+
+    /** Every fixed or grouped text record (the user's 收藏), for the saved copy ([com.kingzcheung.xime.clipboard.ClipboardKeptJournal]). */
+    @Query("SELECT * FROM clipboard_entries WHERE isQuickSend = 0 AND (isPinned = 1 OR grouped = 1) ORDER BY timestamp DESC")
+    suspend fun keptEntries(): List<ClipboardEntry>
+
+    /** Re-read whenever a fixed or grouped record is added, edited or loses its mark. */
+    @Query("SELECT * FROM clipboard_entries WHERE isQuickSend = 0 AND (isPinned = 1 OR grouped = 1) ORDER BY timestamp DESC")
+    fun observeKept(): Flow<List<ClipboardEntry>>
+
+    /**
+     * Clearing history: the groups' records as they are now are marked first, in the same transaction, so
+     * a record put into a group a moment ago (its mark is written asynchronously) stays. No mark is taken off.
+     */
     @Transaction
-    suspend fun syncGrouped(ids: List<Long>) {
-        ungroupAll()
-        ids.chunked(500).forEach { setGrouped(it, true) }
+    suspend fun clearHistoryKeeping(groupedIds: List<Long>) {
+        groupedIds.chunked(500).forEach { markGrouped(it) }
+        clearUnpinned()
     }
 
     @Query("SELECT id FROM clipboard_entries WHERE id IN (:ids)")
     suspend fun existingIds(ids: List<Long>): List<Long>
-
-    /**
-     * Before 11-02 a record put into a group was fixed with it. Those records are unfixed once and
-     * stay in their group; a fixed record with a trigger code stays fixed.
-     */
-    @Query("UPDATE clipboard_entries SET isPinned = 0 WHERE grouped = 1 AND isPinned = 1 AND code = '' AND isQuickSend = 0")
-    suspend fun unpinGrouped(): Int
 
     /**
      * One record from an import file, keeping its own time. Records already here stay as they are

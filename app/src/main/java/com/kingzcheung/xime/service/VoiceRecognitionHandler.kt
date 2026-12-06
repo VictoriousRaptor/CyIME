@@ -136,6 +136,8 @@ class VoiceRecognitionHandler(
 
         val languages = getState().voiceKeyboardLanguages
         val language = languages.recognitionLanguage
+        // 语音参考的用户词：过时了就在后台重写，下一次加载识别模型时用上（VoiceUserWords）。
+        VoiceUserWords.refreshIfStale(context)
         if (inputLanguage != null && inputLanguage != language) endInputSession()
         // 上一次会话若还在收尾等待中（快速再次开始），直接废弃收尾状态。那份最终结果会随新会话作废，先把已显示的字上屏，
         // 免得它留在组字区里被这一次的临时结果盖掉（2026-11-16 用户：重按会盖掉前一次）。
@@ -370,7 +372,7 @@ class VoiceRecognitionHandler(
         }
         val ic = getInputConnection()
         val partial = lastPartialText
-        Log.d(TAG, "commitPendingOnRelease: ic=${ic != null}, partial='$partial', suppress=$suppressDuplicateFinal")
+        Log.d(TAG, "commitPendingOnRelease: ic=${ic != null}, suppress=$suppressDuplicateFinal")
         if (ic == null) return
         if (partial.isEmpty()) return
         val finalText = partial
@@ -427,7 +429,6 @@ class VoiceRecognitionHandler(
 
     private fun handleSpeechResult(text: String, parts: List<SpeechSegment>? = null) {
         if (!acceptsInputSession()) return
-        Log.d(TAG, "Speech result (final): $text")
 
         if (toolbarSession && (sessionAbandoned || suppressDuplicateFinal)) return
         val wasFinishing = finishing
@@ -534,7 +535,6 @@ class VoiceRecognitionHandler(
             }
             ic.commitText(finalText, 1)
         }
-        Log.d(TAG, "commitFinal: final='$finalText', partial='$partial'")
     }
     
     /** 隔空输入：清掉手机输入框里的预览，把这一句发到电脑。 */
@@ -619,9 +619,8 @@ class VoiceRecognitionHandler(
                 (part.language == InputLanguage.CHINESE || part.language == InputLanguage.UNSPECIFIED)))
             normalizeVoiceText(part.text, language, keep, if (index == segments.lastIndex) marks else marks.copy(trailing = true),
                 arabicNumbers)
-        }.filter(String::isNotEmpty).joinToString(" ").let { traditional?.invoke(it) ?: it }
-            // 「停顿处加空格」关掉：中文里不留停顿和去掉的标点变成的空格，英文单词之间照常空格。在纠错之前做，纠错词表按看到的写。
-            .let { if (SettingsPreferences.isSttPauseSpace(context)) it else withoutCjkSpaces(it) }
+        }.filter(String::isNotEmpty).joinToString(" ")
+            .let { formatVoiceScript(it, SettingsPreferences.isSttPauseSpace(context), traditional) }
             .let { corrections?.apply(it) ?: it }
     }
 
@@ -635,7 +634,6 @@ class VoiceRecognitionHandler(
         val cleanText = normalizeResult(text, parts)
         if (cleanText == lastPartialText) return
         lastPartialText = cleanText
-        Log.d(TAG, "Speech result (partial): $cleanText")
 
         val ic = getInputConnection()
         if (ic != null && remoteSink != null) {
@@ -672,8 +670,8 @@ class VoiceRecognitionHandler(
 
     private fun handleSpeechError(error: String, userVisible: Boolean) {
         if (!acceptsInputSession()) return
-        Log.e(TAG, "Speech error: $error")
-        FileLogger.e(TAG, "Speech error: $error")
+        // Provider errors may echo the request or recognized text; show the detail only to the user.
+        FileLogger.e(TAG, "Speech recognition failed")
         val wasFinishing = finishing
         if (toolbarSession || remoteSink != null) commitPendingOnRelease()
         finishing = false
@@ -703,7 +701,9 @@ class VoiceRecognitionHandler(
     fun showVoiceNotice(message: String) {
         mainHandler.removeCallbacks(clearVoiceNotice)
         onStateChanged(getState().copy(voiceNotice = message))
-        mainHandler.postDelayed(clearVoiceNotice, 5000)
+        // 带「点这里去设置」的多留一会儿，来得及点（11-25）。
+        mainHandler.postDelayed(clearVoiceNotice,
+            if (com.kingzcheung.xime.speech.SpeechStartProblems.opensSettings(message)) 10_000 else 5000)
     }
 
     private fun handleAmplitudeUpdate(amplitude: Float) {

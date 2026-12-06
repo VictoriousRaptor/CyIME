@@ -51,10 +51,12 @@ PACKAGE = guarded.PACKAGE
 INJECT_DEX = "/data/local/tmp/cyime-inject.dex"
 REMOTE_SCRIPT = "/data/local/tmp/cyime-perf.txt"
 REMOTE_TABLE = f"/sdcard/Android/data/{PACKAGE}/files/perf-costs.json"
-# 2～30 keys, common syllables, touching every fuzzy pair (z/zh c/ch s/sh n/l f/h r/l an/ang en/eng in/ing ian/iang uan/uang).
+# Short inputs exercise fuzzy pairs. Conversational sentences also exercise the long-composition path.
 # Syllables are space-separated so a double-pinyin scheme can be typed from the same words (--scheme).
 WORDS = ("ni hao,zhong guo,wo men,shen me,xian zai,jin tian tian qi zhen hao,wo zai xue xiao,zhe ge wen ti hen zhong yao,"
-         "da jia hao,ming tian jian,bang wo na gei kuai di,ta ye hui lai de,fang jian li hen liang,chuan shang xin yi fu,ren men lai le")
+         "da jia hao,ming tian jian,bang wo na gei kuai di,ta ye hui lai de,fang jian li hen liang,chuan shang xin yi fu,ren men lai le,"
+         "gang fa de gong zi huan wan xin yong ka he hua bei jiu bu sheng duo shao le,"
+         "wo huai yi wo de shou ji zai tou ting wo shuo hua gang liao wan jiu gei wo tui guang gao")
 
 # 小鹤双拼: initial key + final key per syllable; zero-initial syllables as Flypy types them (a→aa, ang→ah, ai→ai).
 FLYPY_INITIALS = {"zh": "v", "ch": "i", "sh": "u"}
@@ -170,7 +172,8 @@ def play(serial, text, host_window):
     guard = (f"dumpsys window | grep mCurrentFocus | grep -q {host_window} && "
              f"settings get secure default_input_method | grep -q {PACKAGE} && "
              "dumpsys input_method | grep -q mInputShown=true || { echo NOGUARD; exit 0; }; ")
-    out = adb(serial, "shell", f"{guard}CLASSPATH={INJECT_DEX} app_process / Inject {REMOTE_SCRIPT} >/dev/null; rm -f {REMOTE_SCRIPT}")
+    out = adb(serial, "shell", f"trap 'rm -f {REMOTE_SCRIPT}' EXIT; "
+                               f"{guard}CLASSPATH={INJECT_DEX} app_process / Inject {REMOTE_SCRIPT}")
     if "NOGUARD" in out:
         raise SystemExit(f"stopped: {host_window} is not in front with the CyIME keyboard up")
 
@@ -219,6 +222,7 @@ def measure(args, keys, label, out_dir):
     result = {
         "label": label, "keys": len(rows),
         "keyMs": round(statistics.median(r["total"] for r in rows) / 1000, 2),
+        "keyP90Ms": round(key_latency_report.percentile([r["total"] for r in rows], 90) / 1000, 2),
         "keyP95Ms": round(key_latency_report.percentile([r["total"] for r in rows], 95) / 1000, 2),
         "engineMs": round(statistics.median(r.get("engine", 0) for r in rows) / 1000, 2),
         "memoryMb": pss_mb(args.serial), "batteryC": battery_temp(args.serial),
@@ -272,7 +276,7 @@ def main():
     parser.add_argument("--scheme", default="pinyin", choices=["pinyin", "flypy"],
                         help="what the keyboard is set to: 全拼, or 小鹤双拼 (syllables converted to Flypy keys)")
     parser.add_argument("--rounds", type=int, default=3)
-    parser.add_argument("--interval", type=int, default=110, help="ms from one key down to the next (normal typing)")
+    parser.add_argument("--interval", type=int, default=50, help="ms from one key down to the next")
     parser.add_argument("--hold", type=int, default=25)
     parser.add_argument("--cool", type=int, default=20, help="seconds between configs so the device does not heat up")
     parser.add_argument("--dex", default="D:/CyIME-Data/demo-video/cyime-inject.dex")
@@ -337,8 +341,12 @@ def main():
     base_mb = sum(base_mem) / len(base_mem) if base_mem else None
     noise = max(0.5, abs(results["baseline"]["keyMs"] - results["baseline_end"]["keyMs"]))
 
+    base_p90 = (results["baseline"]["keyP90Ms"] + results["baseline_end"]["keyP90Ms"]) / 2
+
     def delta(r):
+        # 中位多几 ms 进表（设置页写「打字约慢 X ms」用它）；p90 多几 ms 一起记下，报告里给中位和 p90 两个数。
         result = {"keyMs": round(max(0.0, r["keyMs"] - base), 2),
+                  "keyP90Ms": round(max(0.0, r["keyP90Ms"] - base_p90), 2),
                   "memoryMb": None if base_mb is None or r["memoryMb"] is None else round(max(0.0, r["memoryMb"] - base_mb), 1)}
         if args.merge:
             # Measured in its own session (e.g. on the nine-key keyboard): percentages use this baseline.

@@ -154,7 +154,9 @@ object BackupManager {
         if (relative.contains('/')) return false
         return relative.endsWith(".userdb.txt") ||
             (relative.startsWith("custom_phrase") && relative.endsWith(".txt")) ||
-            relative == EnglishWordMemory.FILE_NAME || relative == EnglishWordMemory.DEMOTED_FILE_NAME ||
+            relative == "cyime_pins.txt" || relative == EnglishWordMemory.FILE_NAME || relative == EnglishWordMemory.DEMOTED_FILE_NAME ||
+            // 设置页「删掉的候选」：旧版本长按删掉、现在还屏蔽着的候选（九键、26 键各一份）
+            relative == "t9-suppressed-v1.txt" || relative == "cyime-hidden-candidates.txt" ||
             // 补充词库生成的 user_cyime_cells_* 由补充词库设置重建，不算个人词库
             (relative.startsWith("user_") && !relative.startsWith("user_cyime_cells_") && relative.endsWith(".dict.yaml"))
     }
@@ -233,6 +235,19 @@ object BackupManager {
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入所选位置")
         output.use { writeLocalBackup(context, it, includePersonal, clipboard) }
     }.onFailure { Log.e(TAG, "exportTo failed", it) }
+
+    /** 备份包字节，内容和「导出备份」一样（WebDAV 上传用）。 */
+    fun archiveBytes(context: Context, includePersonal: Boolean, includeClipboardHistory: Boolean): ByteArray {
+        val clipboard = clipboardBackupJson(context, includeClipboardHistory)
+        return java.io.ByteArrayOutputStream().also { writeLocalBackup(context, it, includePersonal, clipboard) }.toByteArray()
+    }
+
+    /** 从别处（WebDAV）下载的备份包：太大或不是 CyIME 备份时拒绝，和 [readBackup] 同一条规矩。 */
+    fun checkDownloadedBackup(bytes: ByteArray): ByteArray {
+        require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件过大" }
+        require(isCyimeBackup(bytes)) { "此文件不是有效的 CyIME 备份" }
+        return bytes
+    }
 
     /** 读取用户选择的备份包；不是 CyIME 备份时拒绝，避免把任意 zip 解进 rime 目录。 */
     fun readBackup(context: Context, uri: Uri): Result<ByteArray> = runCatching {

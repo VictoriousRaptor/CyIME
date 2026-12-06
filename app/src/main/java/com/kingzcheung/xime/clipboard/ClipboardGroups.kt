@@ -44,6 +44,13 @@ data class ClipboardGroupState(
         val (added, sorted) = cards.partition { it.key !in order }
         return added + sorted.sortedBy { order.getValue(it.key) }
     }
+    /** Records that got a new id (put back from the saved 收藏): their membership and dragged order follow them. */
+    fun remapped(keys: Map<String, String>): ClipboardGroupState {
+        if (keys.isEmpty()) return this
+        fun key(old: String) = keys[old] ?: old
+        return copy(members = members.mapKeys { key(it.key) },
+            recordOrder = recordOrder.mapValues { (_, order) -> order.map(::key).distinct() })
+    }
     fun withHidden(filter: ClipboardFilter, hide: Boolean) = copy(hidden =
         if (filter == ClipboardFilter.ALL) hidden else if (hide) hidden + filter else hidden - filter)
 
@@ -81,11 +88,13 @@ sealed interface ClipboardTab {
 /** 全部 stays first. Settings and the board use the same order, including after hide / show. */
 internal fun clipboardTabs(state: ClipboardGroupState): List<ClipboardTab> =
     listOf(ClipboardTab.Category(ClipboardFilter.ALL)) + state.sortableTabs().filterNot {
-        it is ClipboardTab.Category && it.filter in state.hidden
+        it is ClipboardTab.Category && (it.filter in state.hidden ||
+            (it.filter == ClipboardFilter.UNGROUPED && state.groups.isEmpty()))
     }
 
 internal fun clipboardMatches(card: ClipboardCard, tab: ClipboardTab, state: ClipboardGroupState): Boolean = when (tab) {
-    is ClipboardTab.Category -> clipboardMatches(card, tab.filter)
+    is ClipboardTab.Category -> if (tab.filter == ClipboardFilter.UNGROUPED) card.key !in state.members
+        else clipboardMatches(card, tab.filter)
     is ClipboardTab.Group -> state.members[card.key] == tab.group.id
 }
 

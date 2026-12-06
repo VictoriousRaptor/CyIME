@@ -3,7 +3,9 @@ package com.kingzcheung.xime.data
 data class SymbolCategory(
     val name: String,
     val id: String,
-    val symbols: List<String>
+    val symbols: List<String>,
+    /** 每格是一串字（邮箱后缀）的页按这个列数排、原样上屏；0 = 和别的页一样按网格列数。 */
+    val columns: Int = 0,
 )
 
 object SymbolData {
@@ -74,6 +76,19 @@ object SymbolData {
             )
         ),
 
+        // 邮箱后缀（用户 11-25 转群友：常用符号里也可以有邮箱；打 @ 时候选栏另外也会给）。国内常用的在前，和 EmailSuffixes 同序。
+        SymbolCategory(
+            name = "@",
+            id = "emailSuffixes",
+            symbols = listOf(
+                "@qq.com", "@163.com", "@gmail.com", "@126.com", "@outlook.com",
+                "@foxmail.com", "@icloud.com", "@hotmail.com", "@sina.com", "@yahoo.com",
+                "@vip.qq.com", "@139.com", "@yeah.net", "@aliyun.com", "@sohu.com",
+                ".com", ".cn", ".net", "www.", "https://",
+            ),
+            columns = 3,
+        ),
+
         SymbolCategory(
            name = "①",
             id = "numericSymbols",
@@ -101,11 +116,13 @@ object SymbolData {
         SymbolCategory(
             name = "Xⁿ",
             id = "superscriptSubscript",
+            // 上标排完再排下标（12-01 他报这页「= + − = ( 重复、排版乱」：原来 ⁺⁻⁼ 和 ₊₋₌、⁽⁾ 和 ₍₎ 交错排，
+            // 键上又只有一个小字，上下标看着都像普通的 + − = ( )）。键上带一个淡的 x 当底字，见 SymbolKeyboardLayout。
             symbols = listOf(
                 "ⁿ", "ⁱ", "⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷",
-                "⁸", "⁹", "⁺", "⁻", "⁼", "₊", "₋", "₌", "⁽", "⁾",
-                "₍", "₎", "₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇",
-                "₈", "₉", "ₐ", "ₑ", "ₒ", "ₓ", "ₔ",
+                "⁸", "⁹", "⁺", "⁻", "⁼", "⁽", "⁾",
+                "₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇",
+                "₈", "₉", "₊", "₋", "₌", "₍", "₎", "ₐ", "ₑ", "ₒ", "ₓ", "ₔ",
                 // #389：Unicode 里有的其余下标字母，按字母顺序接在后面（原有的位置不动）。
                 "ₕ", "ᵢ", "ⱼ", "ₖ", "ₗ", "ₘ", "ₙ", "ₚ", "ᵣ", "ₛ",
                 "ₜ", "ᵤ", "ᵥ"
