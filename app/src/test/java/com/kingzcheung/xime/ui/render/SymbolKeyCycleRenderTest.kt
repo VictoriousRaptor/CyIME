@@ -2,14 +2,19 @@ package com.kingzcheung.xime.ui.render
 
 import android.app.Application
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -31,6 +36,10 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction
 import com.kingzcheung.xime.ui.keyboard.QwertyBottomRowConfig
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardView
+import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.NumberKeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.T9KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.T9SplitKeyboard
 import com.kingzcheung.xime.ui.settings.LayoutDisplaySettingsContent
 import com.kingzcheung.xime.ui.settings.SettingsSearchFocus
 import com.kingzcheung.xime.ui.settings.SettingsSearchIndex
@@ -505,6 +514,65 @@ class SymbolKeyCycleRenderTest {
         save("language-left-setting")
         row.performClick()
         assertFalse(KeyboardInputPreferences.read(rule.activity).languageKeyOnLeft)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h480dp-xhdpi")
+    fun splitT9WithSymbolKeyCycleUsesOptionAAndShowsSymbolKey() {
+        val app = rule.activity.application
+        val prefs = KeyboardInputPreferences.read(app).copy(symbolKeyCycle = true)
+        val t9Callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {})
+        val t9Ctrl = mock<T9InputController> {
+            on { leftPanelState }.thenReturn(T9InputController.LeftPanelState.IDLE)
+            on { firstOptions }.thenReturn(emptyList())
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalKeyboardInputPreferences provides prefs) {
+                Box(
+                    Modifier
+                        .width(700.dp)
+                        .height(220.dp)
+                        .background(Color(0xFFECEFF4))
+                        .testTag("split-t9-root")
+                ) {
+                    T9SplitKeyboard(
+                        enabled = true,
+                        modifier = Modifier.width(700.dp).height(220.dp),
+                        controller = t9Ctrl,
+                        callbacks = t9Callbacks,
+                        onKeyPress = {},
+                        swapButtonColor = Color(0xFFD8DEE9),
+                        swapIconColor = Color(0xFF2E3440),
+                        numbers = { mod, onPress ->
+                            NumberKeyboardLayout(
+                                onKeyPress = onPress,
+                                keyBackgroundColor = Color.White,
+                                keyTextColor = Color(0xFF1F2328),
+                                specialKeyBackgroundColor = Color(0xFFDDE3EC),
+                                specialKeyTextColor = Color(0xFF1F2328),
+                                modifier = mod,
+                            )
+                        },
+                        t9 = { mod ->
+                            T9KeyboardLayout(
+                                uiState = KeyboardUiState(),
+                                onKeyPress = {},
+                                callbacks = t9Callbacks,
+                                t9Controller = t9Ctrl,
+                                keyBackgroundColor = Color.White,
+                                keyTextColor = Color(0xFF1F2328),
+                                specialKeyBackgroundColor = Color(0xFFDDE3EC),
+                                specialKeyTextColor = Color(0xFF1F2328),
+                                modifier = mod,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithTag("number-comma-key").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithTag("number-zero").assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("!@#").fetchSemanticsNodes().isNotEmpty())
     }
 
     private fun save(name: String) {

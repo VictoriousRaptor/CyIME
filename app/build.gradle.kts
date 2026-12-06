@@ -372,7 +372,7 @@ dependencies {
     // ZXing for QR code generation
     implementation("com.google.zxing:core:3.5.4")
     // Bundled OCR works without Play Services or a first-use model download.
-    implementation(libs.onnxruntime.android)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
     implementation("org.opencv:opencv:4.12.0")
     implementation("androidx.camera:camera-camera2:1.6.2")
     implementation("androidx.camera:camera-lifecycle:1.6.2")
@@ -406,8 +406,6 @@ dependencies {
     testImplementation(libs.androidx.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
-    // Merge the Compose host Activity into every JVM test variant, including Release.
-    testImplementation("androidx.compose.ui:ui-test-manifest")
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

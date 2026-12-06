@@ -119,13 +119,11 @@ internal fun NumberKeyRow(
     Row(modifier.fillMaxWidth().testTag("number-row")) {
         keys.forEachIndexed { index, key ->
             if (index == splitAt) SplitGapSpacer(NUMBER_ROW_SPLIT_ROW, splitGap)
-            val shift = numberRowShiftSymbol(key)
-            val displayText = if (shifted && shift != null) shift else key
-            val commitSwipe: ((String) -> Unit)? = if (shift != null) {
-                { _: String -> onInput(if (isShiftedNow()) key else shift) }
+            val commitSwipe: ((String) -> Unit)? = if (numberRowShiftSymbol(key) != null) {
+                { _: String -> numberRowSwipeSymbol(key, isShiftedNow())?.let(onInput) }
             } else null
             SwipeableKeyButton(
-                text = displayText,
+                text = numberRowKeyText(key, shifted),
                 isTypingKey = key.singleOrNull()?.isDigit() == true,
                 onClick = { onInput(numberRowKeyText(key, isShiftedNow())) },
                 onSwipe = commitSwipe,

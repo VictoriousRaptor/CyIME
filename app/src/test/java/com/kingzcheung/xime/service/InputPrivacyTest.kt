@@ -153,4 +153,24 @@ class InputPrivacyTest {
         assertTrue(IncognitoState.active)
         assertEquals(listOf(false, true, false, true, false, true), engine)
     }
+
+    @Test fun togglingPasswordDisableLearningOutsideEditorDoesNotLeakPriorFieldState() {
+        privacy.loadPasswordDisableLearning(true)
+        privacy.beginEditor(field(text, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
+        assertTrue(IncognitoState.sensitiveEditor)
+        privacy.endEditor()
+        val beforeCount = engine.size
+        privacy.setPasswordDisableLearning(false)
+        privacy.setPasswordDisableLearning(true)
+        assertTrue(IncognitoState.sensitiveEditor)
+        assertEquals(beforeCount, engine.size)
+
+        privacy.beginEditor(field(password))
+        assertTrue(IncognitoState.sensitiveEditor)
+        privacy.endEditor()
+        val afterPasswordCount = engine.size
+        privacy.setPasswordDisableLearning(false)
+        assertTrue(IncognitoState.sensitiveEditor)
+        assertEquals(afterPasswordCount, engine.size)
+    }
 }

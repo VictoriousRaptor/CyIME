@@ -158,6 +158,7 @@ internal fun HardwareKeyboardToolbar(
     val currentPositionCallback by rememberUpdatedState(onPositionChange)
     val currentPosition by rememberUpdatedState(position)
     val currentCoversTyping by rememberUpdatedState(onCoversTyping)
+    val currentBottomDockChanged by rememberUpdatedState(onBottomDockChanged)
     DisposableEffect(Unit) { onDispose { currentBoundsCallback(null); currentCoversTyping(false) } }
     // 打字中（含停手后 [HARDWARE_TOOLS_RETURN_MS] 内）：右侧按钮收成细边，条子宽度、位置都不变（用户 11-20）。
     // 字与字之间候选会短暂为空、上屏后又出联想，只看这一刻有没有候选，按钮就会每个字进出一次，候选区宽度跟着变。
@@ -238,8 +239,8 @@ internal fun HardwareKeyboardToolbar(
         var dragging by remember { mutableStateOf<HardwareToolbarOffset?>(null) }
         if (bottomDocked && dragging == null) {
             DisposableEffect(Unit) {
-                onBottomDockChanged(true)
-                onDispose { onBottomDockChanged(false) }
+                currentBottomDockChanged(true)
+                onDispose { currentBottomDockChanged(false) }
             }
         }
         val shape = if (samsungBottomBar && bottomDocked) androidx.compose.ui.graphics.RectangleShape

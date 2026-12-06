@@ -70,7 +70,7 @@ object TypoReports {
     }
 
     /** 输入法服务问：这一下要不要跟踪（引擎据此决定记不记打完键时的候选）。 */
-    fun tracking(): Boolean = recording && appContext != null && !IncognitoState.active
+    fun tracking(): Boolean = recording && appContext != null && !IncognitoState.securitySensitive
 
     /** 一段文字上屏（输入法服务在 TypingStats 记完后调用；粘贴、语音、手写、密码框不调）。 */
     fun onCommitted(commit: TypoCapture.Commit) {
@@ -96,7 +96,7 @@ object TypoReports {
      * 不看开关：这是用户自己点的。无痕、密码框照样不记。
      */
     fun onStuck(keys: String, shown: List<String>, method: String, methodName: String): Boolean {
-        if (appContext == null || IncognitoState.active || keys.isEmpty()) return false
+        if (appContext == null || IncognitoState.securitySensitive || keys.isEmpty()) return false
         val report = capture.stuck(keys, TypoPrivacy.cleanShown(shown), method, methodName) ?: return false
         return keep(listOf(report)) > 0
     }

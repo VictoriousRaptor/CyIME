@@ -456,4 +456,6 @@ data class CursorMagnifierCallbacks(
     val readCursorMagnifierText: (suspend () -> CursorMagnifierText?)? = null,
     val readCursorMagnifierAnchor: (() -> com.kingzcheung.xime.service.HardwareCursorAnchor?)? = null,
     val onCursorMagnifierTracking: ((Long, Boolean) -> Unit)? = null,
+    val isInputViewVisible: () -> Boolean = { true },
+    val inputViewEpoch: () -> Long = { 0L },
 )

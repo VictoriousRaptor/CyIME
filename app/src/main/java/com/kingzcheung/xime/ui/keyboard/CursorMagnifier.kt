@@ -125,49 +125,58 @@ internal fun CursorMagnifier(
             delay(80L)
         }
     }
-    val shown = composition ?: preview ?: return
-    if (shown.text.isEmpty()) return
-    val anchor = caret ?: return
     val view = LocalView.current
-    val screenRect = android.graphics.Rect()
-    @Suppress("DEPRECATION")
-    view.display?.getRectSize(screenRect)
-    if (screenRect.isEmpty) screenRect.set(0, 0, view.resources.displayMetrics.widthPixels, view.resources.displayMetrics.heightPixels)
-    if (!anchor.left.isFinite() || !anchor.top.isFinite() || !anchor.right.isFinite() || !anchor.bottom.isFinite() ||
-        anchor.bottom <= anchor.top || anchor.right < screenRect.left || anchor.left > screenRect.right ||
-        anchor.bottom < screenRect.top || anchor.top > screenRect.bottom) return
-    val location = IntArray(2).also(view::getLocationOnScreen)
-    val inWindow = IntArray(2).also(view::getLocationInWindow)
-    val origin = IntOffset(location[0] - inWindow[0], location[1] - inWindow[1])
     val density = LocalDensity.current
-    val gap = with(density) { 8.dp.roundToPx() }
-    val availableWidth = with(density) { screenRect.width().toDp() - 16.dp }.coerceAtLeast(1.dp)
-    val screen = IntRect(screenRect.left, screenRect.top, screenRect.right, screenRect.bottom)
-    val preferences = LocalKeyboardInputPreferences.current
-    val glass = preferences.frostedGlassRequested.normalized()
     val context = LocalContext.current
-    var blurActive by remember(view, sessionId) { mutableStateOf(false) }
+    val glass = LocalKeyboardInputPreferences.current.frostedGlassRequested.normalized()
+    var blurActive by remember(view, sessionId, glass.enabled) { mutableStateOf(false) }
     // A panel child is above the keyboard and below the Popup, so either host text or preedit
-    // beneath the lens is blurred. Keep one window and move it with the final popup bounds.
-    val blur = remember(view, sessionId) {
-        ImeGlassBlurWindow(context, "cursor-magnifier",
+    // beneath the lens is blurred. Keep one window per glass-enabled session and move it with bounds.
+    val blur = remember(view, sessionId, glass.enabled) {
+        if (!glass.enabled) null
+        else ImeGlassBlurWindow(context, "cursor-magnifier",
             android.view.WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
             onActiveChanged = { blurActive = it }) { view.rootView }
     }
     DisposableEffect(blur) {
         onDispose {
-            blur.setOpacity(0f)
-            blur.dispose()
+            blur?.setOpacity(0f)
+            blur?.dispose()
         }
     }
-    SideEffect {
-        blur.configure(glass.enabled, (glass.blurRadiusDp * view.resources.displayMetrics.density).roundToInt(),
-            with(density) { 28.dp.toPx() })
-        blur.setVisible(true)
+    val shown = (composition ?: preview)?.takeIf { it.text.isNotEmpty() }
+    val screenRect = android.graphics.Rect()
+    @Suppress("DEPRECATION")
+    view.display?.getRectSize(screenRect)
+    if (screenRect.isEmpty) screenRect.set(0, 0, view.resources.displayMetrics.widthPixels, view.resources.displayMetrics.heightPixels)
+    val anchor = caret?.takeIf {
+        it.left.isFinite() && it.top.isFinite() && it.right.isFinite() && it.bottom.isFinite() &&
+            it.bottom > it.top && it.right >= screenRect.left && it.left <= screenRect.right &&
+            it.bottom >= screenRect.top && it.top <= screenRect.bottom
     }
-    Popup(popupPositionProvider = CursorMagnifierPosition(anchor, screen, origin, gap) { bounds ->
-        blur.setRegion(android.graphics.Rect(bounds.left, bounds.top, bounds.right, bounds.bottom))
-    },
+    val ready = shown != null && anchor != null
+    if (blur != null) {
+        val radiusPx = (glass.blurRadiusDp * view.resources.displayMetrics.density).roundToInt()
+        val cornerPx = with(density) { 28.dp.toPx() }
+        SideEffect {
+            blur.configure(glass.enabled, radiusPx, cornerPx)
+            if (ready) blur.setVisible(true) else {
+                blur.setVisible(false)
+                blur.setRegion(null)
+            }
+        }
+    }
+    if (!ready) return
+    val origin = windowOrigin(view)
+    val gap = with(density) { 8.dp.roundToPx() }
+    val availableWidth = with(density) { screenRect.width().toDp() - 16.dp }.coerceAtLeast(1.dp)
+    val screen = IntRect(screenRect.left, screenRect.top, screenRect.right, screenRect.bottom)
+    val positionProvider = remember(anchor, screen, origin, gap, blur) {
+        CursorMagnifierPosition(anchor, screen, origin, gap) { bounds ->
+            blur?.setRegion(android.graphics.Rect(bounds.left, bounds.top, bounds.right, bounds.bottom))
+        }
+    }
+    Popup(popupPositionProvider = positionProvider,
         properties = PopupProperties(focusable = false, dismissOnBackPress = false,
             dismissOnClickOutside = false, clippingEnabled = false)) {
         CursorMagnifierCapsule(shown, background, foreground, accent,

@@ -1,5 +1,9 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.kingzcheung.xime.viewmodel.ShiftMode
 
 /**
@@ -11,7 +15,10 @@ import com.kingzcheung.xime.viewmodel.ShiftMode
  * 键盘上横滑比长按空格容易碰到，单次大写（含句首自动大写）亮着时滑一下不该变成选中、接着打字把选中的字换掉。
  */
 internal object SpaceCursorShift {
-    private var active = false
+    var active by mutableStateOf(false)
+        private set
+    var gestureToken by mutableLongStateOf(0L)
+        private set
     private var latched: Boolean? = null
     /** 底部留白长按 1 秒进的选字：这次拖动每一步都扩选，不看 Shift。 */
     private var forced = false
@@ -23,6 +30,7 @@ internal object SpaceCursorShift {
      * [oneShotShift] 为 false 时单次大写不扩选，只有按住 Shift（或按住符号键当 Ctrl）才扩选。
      */
     fun begin(select: Boolean = false, oneShotShift: Boolean = true) {
+        gestureToken++
         active = true; latched = if (oneShotShift) null else false; forced = select
     }
 

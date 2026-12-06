@@ -218,6 +218,10 @@ private fun LayoutDisplayPage(
                         "26 键请在「26 键底栏」调整。其他布局将语言键放到数字键或合并按钮右侧。",
                         checked = input.languageKeyOnLeft, onCheckedChange = { input.copy(languageKeyOnLeft = it).save(context) })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsToggleItem(Icons.TwoTone.SpaceBar, "123 和 !@# 对调",
+                        "26 键请在「26 键底栏」调整。其他布局主键盘 123 在左、!@# 在右。",
+                        checked = input.swapModeKeys, onCheckedChange = { input.copy(swapModeKeys = it).save(context) })
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsToggleItem(Icons.TwoTone.SpaceBar, "其他字母布局逗号键",
                         "14 键等其他字母布局在空格左侧显示逗号；关闭后空格加宽。26 键单独设置。",
                         checked = input.qwertyCommaKey, onCheckedChange = { input.copy(qwertyCommaKey = it).save(context) })

@@ -47,8 +47,9 @@ object InstallIntegrity {
 
     /** 第一次调用要读包信息，放后台线程；之后直接返回缓存。 */
     fun check(context: Context): Result {
+        if (!WARNING_ENABLED || BuildConfig.DEBUG) return Result.SKIPPED
         cached?.let { return it }
-        val result = if (BuildConfig.DEBUG) Result.SKIPPED else readSigners(context).let { signers ->
+        val result = readSigners(context).let { signers ->
             if (signers == null) Result.UNKNOWN else classify(signers.first, signers.second)
         }
         cached = result

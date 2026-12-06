@@ -57,10 +57,6 @@ import com.kingzcheung.xime.runtime.adaptation.DeviceCapabilityProbe
 import com.kingzcheung.xime.runtime.adaptation.PerformanceTier
 import com.kingzcheung.xime.runtime.adaptation.PerformanceTiers
 import com.kingzcheung.xime.settings.PerformanceCosts
-import com.kingzcheung.xime.settings.InputLanguage
-import com.kingzcheung.xime.speech.AsrModelManager
-import com.kingzcheung.xime.speech.SpeechModelCatalog
-import com.kingzcheung.xime.speech.SpeechModelSelection
 import com.kingzcheung.xime.settings.PerformanceProfile
 import com.kingzcheung.xime.settings.PerformanceSettings
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -182,13 +178,21 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
     val hasSecondPass = speech && remember {
         runCatching {
             val models = com.kingzcheung.xime.speech.AsrModelManager(context)
+            val wholeSentence = SettingsPreferences.isSttWholeSentence(context)
+            val wholeFinalizer = SettingsPreferences.getSttWholeFinalizer(context)
+            val xasrReady = wholeSentence &&
+                wholeFinalizer == com.kingzcheung.xime.speech.SpeechModelCatalog.XASR &&
+                models.isXasrReady()
             com.kingzcheung.xime.settings.InputLanguage.speech.any { language ->
                 val mode = models.getSelectedModelId(language)
-                com.kingzcheung.xime.speech.SpeechModelSelection.hasCorrection(mode) ||
-                    (mode == com.kingzcheung.xime.speech.SpeechModelCatalog.SENSEVOICE_AUTO &&
-                        com.kingzcheung.xime.settings.SettingsPreferences.isSttWholeSentence(context) &&
-                        com.kingzcheung.xime.settings.SettingsPreferences.getSttWholeFinalizer(context) == com.kingzcheung.xime.speech.SpeechModelCatalog.XASR &&
-                        models.isXasrReady())
+                val pipeline = com.kingzcheung.xime.speech.SpeechModelSelection.pipeline(
+                    mode = mode,
+                    chinese = language == com.kingzcheung.xime.settings.InputLanguage.CHINESE,
+                    wholeSentenceOn = wholeSentence,
+                    xasrReady = xasrReady,
+                    wholeFinalizer = wholeFinalizer,
+                )
+                pipeline.finalizer != com.kingzcheung.xime.speech.SpeechModelSelection.primary(mode)
             }
         }.getOrDefault(true)
     }

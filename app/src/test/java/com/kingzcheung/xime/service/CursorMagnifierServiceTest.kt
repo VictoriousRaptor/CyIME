@@ -1,71 +1,57 @@
 package com.kingzcheung.xime.service
 
+import android.graphics.Matrix
+import android.text.SegmentFinder
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.TextBoundsInfo
+import android.view.inputmethod.TextBoundsInfoResult
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kingzcheung.xime.ui.keyboard.CursorMagnifierText
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.annotation.Config
+import java.util.concurrent.Executor
+import java.util.function.Consumer
 
-/** Exercises production tracking without starting the service's native input engine. */
+/** Exercises [CursorMagnifierController] directly without starting the service's native input engine. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class CursorMagnifierServiceTest {
-    private val service = mock<XimeInputMethodService>()
     private val state = mutableStateOf(InputUIState(inputSessionId = 7L))
     private val connection = mock<InputConnection> {
         on { requestCursorUpdates(any(), any()) } doReturn true
     }
+    private var hardwareUpdatesRequested = 0
+    private val controller = CursorMagnifierController(
+        currentSessionId = { state.value.inputSessionId },
+        currentInputTarget = { state.value.inputTarget },
+        currentInputConnection = { connection },
+        requestHardwareCursorUpdates = { hardwareUpdatesRequested++; connection.requestCursorUpdates(0) },
+        internalActiveEnd = { null },
+    )
     private val monitoring = InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
 
-    init {
-        setField("uiState", state)
-        setField("cursorMagnifierVisible${'$'}delegate", mutableStateOf(false))
-        setField("cursorMagnifierVisibilityEpoch${'$'}delegate", mutableLongStateOf(0L))
-        whenever(service.uiState).thenReturn(state)
-        whenever(service.currentInputConnection).thenReturn(connection)
-        whenever(service.hasHardwareKeyboard).thenReturn(false)
-        whenever(service.cursorMagnifierVisible).thenCallRealMethod()
-        whenever(service.cursorMagnifierVisibilityEpoch).thenCallRealMethod()
-        doCallRealMethod().whenever(service).updateCursorMagnifierVisibility(any())
-        doCallRealMethod().whenever(service).trackCursorMagnifier(any(), any())
-    }
-
-    private fun setField(name: String, value: Any?) {
-        XimeInputMethodService::class.java.getDeclaredField(name).apply {
-            isAccessible = true
-            set(service, value)
-        }
-    }
-
-    private fun field(name: String): Any? = XimeInputMethodService::class.java.getDeclaredField(name).run {
-        isAccessible = true
-        get(service)
-    }
-
     @Test fun hidingStopsProductionMonitoringAndDropsGeometryUntilANewGesture() {
-        service.updateCursorMagnifierVisibility(true)
+        controller.updateVisibility(true)
         verifyNoInteractions(connection)
-        service.trackCursorMagnifier(7L, true)
+        controller.track(7L, true)
         verify(connection).requestCursorUpdates(eq(monitoring), any())
-        // Seed objects that otherwise keep the editor's last reported geometry alive.
-        setField("cursorMagnifierAnchor", HardwareCursorAnchor(20f, 30f, 20f, 50f))
-        setField("cursorMagnifierAnchorInfo", mock<CursorAnchorInfo>())
-        setField("cursorMagnifierLine", 12..20)
-        setField("cursorMagnifierLineCaret", 16)
-        service.updateCursorMagnifierVisibility(false)
-        assertFalse(service.cursorMagnifierVisible)
-        assertEquals(1L, service.cursorMagnifierVisibilityEpoch)
-        assertEquals(false, field("cursorMagnifierActive"))
-        assertEquals(false, field("cursorMagnifierMonitoring"))
-        assertNull(field("cursorMagnifierAnchor"))
-        assertNull(field("cursorMagnifierAnchorInfo"))
-        assertNull(field("cursorMagnifierLine"))
-        assertEquals(-1, field("cursorMagnifierLineCaret"))
+        val info = CursorAnchorInfo.Builder().setMatrix(Matrix()).setSelectionRange(16, 16).build()
+        controller.onCursorAnchorInfo(info, 16)
+        controller.updateVisibility(false)
+        assertFalse(controller.visible)
+        assertEquals(1L, controller.visibilityEpoch)
+        assertFalse(controller.active)
+        assertFalse(controller.monitoring)
+        assertNull(controller.anchor)
+        assertNull(controller.anchorInfo)
+        assertNull(controller.line)
+        assertEquals(-1, controller.lineCaret)
         inOrder(connection) {
             verify(connection).requestCursorUpdates(eq(monitoring), any())
             verify(connection).requestCursorUpdates(0)
@@ -73,30 +59,79 @@ class CursorMagnifierServiceTest {
         clearInvocations(connection)
 
         // A delayed composition callback must not turn tracking back on while hidden.
-        service.trackCursorMagnifier(7L, true)
-        service.updateCursorMagnifierVisibility(false)
-        service.updateCursorMagnifierVisibility(true)
+        controller.track(7L, true)
+        controller.updateVisibility(false)
+        controller.updateVisibility(true)
         verifyNoInteractions(connection)
-        assertEquals(1L, service.cursorMagnifierVisibilityEpoch)
-        assertEquals(false, field("cursorMagnifierActive"))
-        service.trackCursorMagnifier(7L, true)
-        service.trackCursorMagnifier(7L, true)
+        assertEquals(1L, controller.visibilityEpoch)
+        assertFalse(controller.active)
+        controller.track(7L, true)
+        controller.track(7L, true)
         verify(connection, times(1)).requestCursorUpdates(eq(monitoring), any())
-        service.trackCursorMagnifier(7L, false)
+        controller.track(7L, false)
         verify(connection).requestCursorUpdates(0)
     }
 
     @Test fun staleSessionCallbacksCannotStartOrStopTheCurrentGesture() {
-        service.updateCursorMagnifierVisibility(true)
-        service.trackCursorMagnifier(6L, true)
+        controller.updateVisibility(true)
+        controller.track(6L, true)
         verifyNoInteractions(connection)
-        service.trackCursorMagnifier(7L, true)
+        controller.track(7L, true)
         clearInvocations(connection)
-        service.trackCursorMagnifier(6L, false)
-        service.trackCursorMagnifier(6L, true)
-        assertEquals(true, field("cursorMagnifierActive"))
+        controller.track(6L, false)
+        controller.track(6L, true)
+        assertTrue(controller.active)
         verifyNoInteractions(connection)
-        service.trackCursorMagnifier(7L, false)
+        controller.track(7L, false)
         verify(connection).requestCursorUpdates(0)
+    }
+
+    @Test fun identicalCursorAnchorInfoPreservesCachedLineAndTextPreview() = runTest {
+        val lines = SegmentFinder.PrescribedSegmentFinder(intArrayOf(0, 4))
+        val chars = SegmentFinder.PrescribedSegmentFinder(IntArray(8) { (it + 1) / 2 })
+        val bounds = FloatArray(16) { index ->
+            val charIndex = index / 4
+            when (index % 4) {
+                0 -> charIndex * 10f
+                1 -> 0f
+                2 -> (charIndex + 1) * 10f
+                else -> 20f
+            }
+        }
+        val textBounds = TextBoundsInfo.Builder(0, 4)
+            .setMatrix(Matrix())
+            .setCharacterBounds(bounds).setCharacterFlags(IntArray(4)).setCharacterBidiLevel(IntArray(4))
+            .setLineSegmentFinder(lines).setGraphemeSegmentFinder(chars).setWordSegmentFinder(lines).build()
+        whenever(connection.requestTextBoundsInfo(any(), any(), any())).doAnswer { call ->
+            call.getArgument<Executor>(1).execute {
+                call.getArgument<Consumer<TextBoundsInfoResult>>(2)
+                    .accept(TextBoundsInfoResult(TextBoundsInfoResult.CODE_SUCCESS, textBounds))
+            }
+        }
+        val info = CursorAnchorInfo.Builder().setMatrix(Matrix())
+            .setSelectionRange(2, 2)
+            .setInsertionMarkerLocation(20f, 0f, 10f, 20f, CursorAnchorInfo.FLAG_HAS_VISIBLE_REGION)
+            .build()
+        controller.updateVisibility(true)
+        controller.track(7L, true)
+        controller.onCursorAnchorInfo(info, 2)
+        val line1 = controller.readVisualLine(connection, 2)
+        assertEquals(0 until 4, line1)
+        val preview = CursorMagnifierText("abcd", 2)
+        controller.cacheText(connection, 2..2, 2, line1!!, preview)
+
+        // Identical CursorAnchorInfo (new instance, equal content) must not invalidate line or text cache.
+        val identicalInfo = CursorAnchorInfo.Builder().setMatrix(Matrix())
+            .setSelectionRange(2, 2)
+            .setInsertionMarkerLocation(20f, 0f, 10f, 20f, CursorAnchorInfo.FLAG_HAS_VISIBLE_REGION)
+            .build()
+        controller.onCursorAnchorInfo(identicalInfo, 2)
+        assertEquals(0 until 4, controller.readVisualLine(connection, 2))
+        verify(connection, times(1)).requestTextBoundsInfo(any(), any(), any())
+        assertEquals(preview, controller.cachedText(connection, 2..2, 2, line1))
+
+        // Selection change invalidates text cache.
+        controller.onSelectionChanged()
+        assertNull(controller.cachedText(connection, 2..2, 2, line1))
     }
 }
