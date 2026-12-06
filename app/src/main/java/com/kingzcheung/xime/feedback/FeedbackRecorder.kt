@@ -122,7 +122,7 @@ object FeedbackRecorder {
     fun offer(level: Char, tag: String, message: String) {
         if (!capturing) return
         val verbose = level == 'V' || level == 'D' || level == 'I'
-        if (verbose && IncognitoState.active) {
+        if (verbose && IncognitoState.securitySensitive) {
             if (!sensitiveNoted) {
                 sensitiveNoted = true
                 enqueue(stamp(System.currentTimeMillis()) + " I/$TAG: （无痕或密码框：这一段的调试日志不记）\n")

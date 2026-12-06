@@ -210,25 +210,39 @@ internal fun PreeditEditorBar(
     val content: @Composable (Dp) -> Unit = { width ->
             val caretBoundsModifier = if (onCaretBounds == null) Modifier else {
                 val view = LocalView.current
-                var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                val currentOnCaretBounds by rememberUpdatedState(onCaretBounds)
+                val coordinatesRef = remember { object { var value: LayoutCoordinates? = null } }
+                val lastReported = remember { object { var initialized = false; var value: com.kingzcheung.xime.service.HardwareCursorAnchor? = null } }
+                val screenOrigin = remember { IntArray(2) }
                 fun reportCaret() {
-                    val c = coordinates?.takeIf { it.isAttached }
+                    val c = coordinatesRef.value?.takeIf { it.isAttached }
                     val result = layout?.takeIf { it.layoutInput.text.text == code }
                     val anchor = if (c == null || result == null) null else {
                         val rect = result.getCursorRect(displayCaret.coerceIn(0, code.length))
                         val top = c.localToRoot(Offset(rect.left, rect.top))
                         val bottom = c.localToRoot(Offset(rect.left, rect.bottom))
-                        val origin = IntArray(2).also(view::getLocationOnScreen)
+                        view.getLocationOnScreen(screenOrigin)
                         if (!top.x.isFinite() || !top.y.isFinite() || !bottom.x.isFinite() || !bottom.y.isFinite()) null else
                             com.kingzcheung.xime.service.HardwareCursorAnchor(
-                                minOf(top.x, bottom.x) + origin[0], minOf(top.y, bottom.y) + origin[1],
-                                maxOf(top.x, bottom.x) + origin[0], maxOf(top.y, bottom.y) + origin[1])
+                                minOf(top.x, bottom.x) + screenOrigin[0], minOf(top.y, bottom.y) + screenOrigin[1],
+                                maxOf(top.x, bottom.x) + screenOrigin[0], maxOf(top.y, bottom.y) + screenOrigin[1])
                     }
-                    onCaretBounds(anchor)
+                    if (lastReported.initialized && lastReported.value == anchor) return
+                    lastReported.initialized = true
+                    lastReported.value = anchor
+                    currentOnCaretBounds(anchor)
                 }
                 SideEffect { reportCaret() }
-                DisposableEffect(Unit) { onDispose { onCaretBounds(null) } }
-                Modifier.onGloballyPositioned { coordinates = it; reportCaret() }
+                DisposableEffect(Unit) {
+                    onDispose {
+                        if (!lastReported.initialized || lastReported.value != null) {
+                            lastReported.initialized = true
+                            lastReported.value = null
+                            currentOnCaretBounds(null)
+                        }
+                    }
+                }
+                Modifier.onGloballyPositioned { coordinatesRef.value = it; reportCaret() }
             }
             // 浮着时拼音和关闭键合成一整块底（和气泡一样一块），模糊也只垫这一块；放在键盘内时照旧两块。
             // 光晕的图层要在浮窗自己的组合里建，不能从外面带进来。

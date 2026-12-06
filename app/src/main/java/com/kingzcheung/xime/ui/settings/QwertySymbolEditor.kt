@@ -354,14 +354,20 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             confirmButton = { TextButton(enabled = source != null, modifier = Modifier.testTag("symbol-copy-confirm"), onClick = {
                 val other = source ?: return@TextButton
                 copySourceEnglish = null
-                val copied = KeysConfigHelper.qwertySymbolEditorValues(context, sourceEnglish, other)
-                if (fromChinese) {
-                    persist(copied, null, "已从中文26键复制「${other.label}」的符号")
-                } else {
-                    val copiedFollows = QwertySwipeSymbols.follows(sourceEnglish, other,
-                        QwertySwipeSymbols.loadFollows(context, sourceEnglish, other))
-                    persist(copied, swipes, "已把「${other.label}」这一套复制到「${variant.label}」",
-                        QwertySwipeSymbols.slotIds.associateWith { it in copiedFollows })
+                scope.launch {
+                    if (fromChinese) {
+                        val copied = withContext(Dispatchers.IO) {
+                            KeysConfigHelper.qwertySymbolEditorValues(context, sourceEnglish, other)
+                        }
+                        persist(copied, null, "已从中文26键复制「${other.label}」的符号")
+                    } else {
+                        val (copied, copiedFollows) = withContext(Dispatchers.IO) {
+                            KeysConfigHelper.qwertySymbolEditorValues(context, sourceEnglish, other) to
+                                QwertySwipeSymbols.follows(sourceEnglish, other, QwertySwipeSymbols.loadFollows(context, sourceEnglish, other))
+                        }
+                        persist(copied, swipes, "已把「${other.label}」这一套复制到「${variant.label}」",
+                            QwertySwipeSymbols.slotIds.associateWith { it in copiedFollows })
+                    }
                 }
             }) { Text("覆盖现在这一套") } },
             dismissButton = { TextButton(onClick = { copySourceEnglish = null }) { Text("取消") } })

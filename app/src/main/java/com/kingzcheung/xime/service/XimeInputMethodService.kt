@@ -60,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,7 +106,6 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.kingzcheung.xime.MainActivity
 import com.kingzcheung.xime.association.AssociationManager
-import com.kingzcheung.xime.security.InstallIntegrity
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
@@ -1429,14 +1427,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             runCatching { FileLogger.w("InputInventory", InputInventory.describe(this@XimeInputMethodService)) }
         }
         // 安装包不是作者签名的就提示一次（每个进程一次）；读签名放后台，不拖慢键盘启动。
-        if (InstallIntegrity.WARNING_ENABLED) {
-            serviceScope.launch {
-                val integrity = withContext(Dispatchers.IO) {
-                    InstallIntegrity.check(this@XimeInputMethodService)
-                }
-                if (integrity == InstallIntegrity.Result.FOREIGN) {
-                    Toast.makeText(this@XimeInputMethodService, "CyIME 不是官方安装包，可能被人改过，请从官方下载页重装", Toast.LENGTH_LONG).show()
-                }
+        serviceScope.launch {
+            val integrity = withContext(Dispatchers.IO) {
+                com.kingzcheung.xime.security.InstallIntegrity.check(this@XimeInputMethodService)
+            }
+            if (integrity == com.kingzcheung.xime.security.InstallIntegrity.Result.FOREIGN) {
+                Toast.makeText(this@XimeInputMethodService, "CyIME 不是官方安装包，可能被人改过，请从官方下载页重装", Toast.LENGTH_LONG).show()
             }
         }
         // 允许 IME 窗口绘制到摄像头挖孔/刘海区域（横屏时背景覆盖全屏）
@@ -3408,8 +3404,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 settingsExample.sampleLayout(kbState.inputProfile, kbState.currentSchemaId)
                             } else null
                             KeyboardView(
-                                inputViewVisible = cursorMagnifierVisible,
-                                inputViewEpoch = cursorMagnifierVisibilityEpoch,
                                 previewLetterLayout = sampleLayout != null,
                                 onPreviewArrangePositioned = if (!settingsPreviewEditor) null else { r -> settingsArrangeBounds = r },
                                 hardwareKeyboardConnected = hasHardwareKeyboard,
@@ -4009,76 +4003,19 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     private var hardwareCursorImmediateOnly = false
     private var cursorLinePending = false
-    internal var cursorMagnifierVisible by mutableStateOf(false)
-        private set
-    internal var cursorMagnifierVisibilityEpoch by mutableLongStateOf(0L)
-        private set
-    private var cursorMagnifierActive = false
-    private var cursorMagnifierMonitoring = false
-    private var cursorMagnifierAnchor: HardwareCursorAnchor? = null
-    private var cursorMagnifierRequestedAt = 0L
-    private var cursorMagnifierAnchorInfo: CursorAnchorInfo? = null
-    private var cursorMagnifierLine: IntRange? = null
-    private var cursorMagnifierLineCaret = -1
-
-    internal fun updateCursorMagnifierVisibility(visible: Boolean) {
-        if (!visible && cursorMagnifierVisible) cursorMagnifierVisibilityEpoch++
-        cursorMagnifierVisible = visible
-        if (!visible) trackCursorMagnifier(uiState.value.inputSessionId, false)
-    }
-
-    internal fun trackCursorMagnifier(session: Long, active: Boolean) {
-        if (uiState.value.inputSessionId != session) return
-        if (active && !cursorMagnifierVisible) return
-        if (cursorMagnifierActive == active) return
-        cursorMagnifierActive = active
-        cursorMagnifierAnchor = null
-        cursorMagnifierAnchorInfo = null
-        cursorMagnifierLine = null
-        cursorMagnifierLineCaret = -1
-        cursorMagnifierMonitoring = false
-        if (active && !uiState.value.inputTarget.isInternal) {
-            currentInputConnection?.let { cursorMagnifierMonitoring = requestCursorMagnifierUpdates(it) }
-        } else if (!active) requestHardwareCursorUpdates()
-    }
-
-    internal suspend fun readCursorMagnifierVisualLine(connection: InputConnection, caret: Int): IntRange? {
-        if (!cursorMagnifierVisible || !cursorMagnifierActive) return null
-        val session = uiState.value.inputSessionId
-        val epoch = cursorMagnifierVisibilityEpoch
-        val info = cursorMagnifierAnchorInfo ?: return null
-        if (caret != info.selectionStart && caret != info.selectionEnd) return null
-        if (cursorMagnifierLineCaret == caret) return cursorMagnifierLine
-        val anchor = runCatching { resolveHardwareCursorAnchor(info, caret) }.getOrNull() ?: return null
-        val line = readCursorMagnifierLine(connection, caret, anchor, info)
-        if (!cursorMagnifierVisible || !cursorMagnifierActive || uiState.value.inputSessionId != session ||
-            cursorMagnifierVisibilityEpoch != epoch || cursorMagnifierAnchorInfo !== info) return null
-        cursorMagnifierLineCaret = caret
-        cursorMagnifierLine = line
-        return line
-    }
-
-    internal fun readCursorMagnifierAnchor(): HardwareCursorAnchor? {
-        if (!cursorMagnifierActive) return null
-        val target = uiState.value.inputTarget
-        if (target.isInternal) {
-            val editor = target.editText() ?: return null
-            return internalCursorMagnifierAnchor(editor, schemaController.cursorSelectionActiveEnd(editor) ?: editor.selectionEnd)
-        }
-        // Some hosts accept only one-shot requests. Refresh those without blocking gesture dispatch.
-        val now = android.os.SystemClock.uptimeMillis()
-        if (!cursorMagnifierMonitoring && now - cursorMagnifierRequestedAt >= 80) {
-            cursorMagnifierRequestedAt = now
-            runCatching { currentInputConnection?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE) }
-        }
-        return cursorMagnifierAnchor
-    }
+    internal val cursorMagnifier = CursorMagnifierController(
+        currentSessionId = { uiState.value.inputSessionId },
+        currentInputTarget = { uiState.value.inputTarget },
+        currentInputConnection = { currentInputConnection },
+        requestHardwareCursorUpdates = ::requestHardwareCursorUpdates,
+        internalActiveEnd = { editor -> schemaController.cursorSelectionActiveEnd(editor) },
+    )
     // 移光标开始时要一次输入框排版；实体键盘模式已常驻监听，等下一次更新即可。输入法内部输入框不向宿主要。
     private val cursorLineRequester: () -> Unit = {
         val connection = currentInputConnection
         if (connection != null && !uiState.value.inputTarget.isInternal) {
             cursorLinePending = true
-            if (!hasHardwareKeyboard && !requestLineLayout(connection, monitor = cursorMagnifierActive)) cursorLinePending = false
+            if (!hasHardwareKeyboard && !requestLineLayout(connection, monitor = cursorMagnifier.active)) cursorLinePending = false
         }
     }
     private fun switchHardwareLanguage(mode: com.kingzcheung.xime.settings.LanguageSwitchMode? = null) {
@@ -4690,11 +4627,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // A hardware keyboard can switch editors without starting the soft input view.
         // Never keep the previous editor's position while waiting for this connection.
         uiState.value = uiState.value.copy(cursorAnchor = null, editorBounds = null)
-        cursorMagnifierActive = false
-        cursorMagnifierAnchor = null
-        cursorMagnifierAnchorInfo = null
-        cursorMagnifierLine = null
-        cursorMagnifierLineCaret = -1
+        cursorMagnifier.onStartInput()
         updateHardwareKeyboardConnection()
         applyCompactMode()
         requestHardwareCursorUpdates()
@@ -4893,7 +4826,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 窗口没跟着显示（少见）就过一会儿再静下来。
         wakeHiddenKeyboard()
         if (!imeWindowShown) mainHandler.postDelayed(quietHiddenKeyboard, HIDDEN_QUIET_DELAY_MS)
-        updateCursorMagnifierVisibility(true)
+        cursorMagnifier.updateVisibility(true)
         KeyboardPanelLaunch.previewVisible = settingsPreviewEditor
         // 动态背景开着才查应用类别（每个包名只查一次，见 HardwareGamePackages）。
         backgroundMotionGame.value = com.kingzcheung.xime.settings.BackgroundMotionPreferences.read(this).enabled &&
@@ -4949,8 +4882,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun requestHardwareCursorUpdates() {
         hardwareCursorImmediateOnly = false
         val connection = currentInputConnection ?: return
-        if (cursorMagnifierActive) {
-            if (!uiState.value.inputTarget.isInternal) cursorMagnifierMonitoring = requestCursorMagnifierUpdates(connection)
+        if (cursorMagnifier.active) {
+            cursorMagnifier.onStartInputView(connection)
             return
         }
         if (!hasHardwareKeyboard) {
@@ -5110,18 +5043,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 keyRouter.resetHardwareCandidateSelection()
             }
         }
-        if (hasHardwareKeyboard && hardwareCursorImmediateOnly && !cursorMagnifierActive) {
+        cursorMagnifier.onSelectionChanged()
+        if (hasHardwareKeyboard && hardwareCursorImmediateOnly && !cursorMagnifier.active) {
             try { currentInputConnection?.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE) } catch (_: Exception) { }
         }
     }
 
     override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo) {
-        if (cursorMagnifierActive && !uiState.value.inputTarget.isInternal) {
+        if (cursorMagnifier.active && !uiState.value.inputTarget.isInternal) {
             val active = currentInputConnection?.let { schemaController.cursorSelectionActiveEnd(it) }
-            cursorMagnifierAnchor = runCatching { resolveHardwareCursorAnchor(info, active) }.getOrNull()
-            cursorMagnifierAnchorInfo = info
-            cursorMagnifierLine = null
-            cursorMagnifierLineCaret = -1
+            cursorMagnifier.onCursorAnchorInfo(info, active)
         }
         if (cursorLinePending) {
             cursorLinePending = false
@@ -5156,7 +5087,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 固定键盘比窗口窄时才用得上；系统不支持输入框范围（Android 13 以下）或输入框不回就照旧避让。 */
     private fun requestSoftEditorBounds() {
         if (hasHardwareKeyboard || !AndroidPlatform.cursorAnchorFilter || uiState.value.isFloatingMode) return
-        currentInputConnection?.let { requestLineLayout(it, monitor = cursorMagnifierActive) }
+        currentInputConnection?.let { requestLineLayout(it, monitor = cursorMagnifier.active) }
     }
 
     private fun noteSoftEditorBounds(info: CursorAnchorInfo) {
@@ -5485,7 +5416,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onFinishInput() {
         // 在清拼音之前记下：宿主换了个框接着用这段字时，新框开始输入时接回来（InlineHandoff）。
         captureInlineHandoff()
-        updateCursorMagnifierVisibility(false)
+        cursorMagnifier.updateVisibility(false)
         clipboardBarObserver.stop()
         keyRouter.selectedEnglishCompletion.clear()
         gameShowExplicit = false
@@ -5519,8 +5450,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         microphoneRestoreCompact = false
         hardwareCursorImmediateOnly = false
         clearHardwareSurfaceBounds()
-        cursorMagnifierActive = false
-        cursorMagnifierAnchor = null
         try { currentInputConnection?.requestCursorUpdates(0) } catch (_: Exception) { }
         uiState.value = uiState.value.copy(cursorAnchor = null, editorBounds = null)
         if (!lockCompositionSuspended) discardInlinePinyinBeforeFrameworkFinish()
@@ -5544,7 +5473,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onFinishInputView(finishingInput: Boolean) {
         keyboardViewModel.rememberCurrentSymbolOrNumberPage()
-        updateCursorMagnifierVisibility(false)
+        cursorMagnifier.updateVisibility(false)
         keyRouter.cancelPendingSendFallback()
         com.kingzcheung.xime.ui.keyboard.KeyPressOrder.discardDeferredTaps()
         keyRouter.dismissDeletionRecovery()
@@ -5591,7 +5520,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onWindowHidden() {
-        updateCursorMagnifierVisibility(false)
+        cursorMagnifier.updateVisibility(false)
         super.onWindowHidden()
         if (::keyboardContainer.isInitialized) keyboardContainer.clearMouseHover()
         gamepadInput.reset()
@@ -5649,7 +5578,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onWindowShown() {
         super.onWindowShown()
-        updateCursorMagnifierVisibility(true)
+        cursorMagnifier.updateVisibility(true)
         // 键盘重新弹出：上次收起时没收到的 Shift 抬起不再算按住（否则候选一直中英对调，空格上屏英文）。
         com.kingzcheung.xime.gloss.CandidateGlossary.physicalShiftHeld.value = false
         // 键盘一出来 CPU 测速就停（设置页里测到一半也停），不和打字抢 CPU。
@@ -6308,7 +6237,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onDestroy() {
         ImeServiceLiveness.alive = false
-        updateCursorMagnifierVisibility(false)
+        cursorMagnifier.updateVisibility(false)
         if (EnterProbe.service?.get() === this) EnterProbe.service = null
         if (com.kingzcheung.xime.ui.keyboard.ImeHighRefresh.apply === highRefreshVote) {
             setHighRefresh(false)
@@ -6724,14 +6653,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         if (state.isCompact || state.voiceCollapsed) {
             val height = window.window?.decorView?.height ?: resources.displayMetrics.heightPixels
+            // A toolbar resting on the bottom edge (Samsung bar or the Gboard pill) is reported as
+            // occupied space, so apps lift their input field above it rather than under it.
+            // 语音悬浮条靠边的竖条不占 App 底部；拖动和归位期间留空不变，免得 App 每帧跟着上下跳。
             val liveReserve = hardwareToolbarBounds.value?.takeIf {
                 if (state.isCompact) hardwareToolbarBottomDocked
                 else it.height() <= it.width() && (hardwareToolbarPosition.value.yFraction >= 1f ||
                     height - it.bottom <= (24 * resources.displayMetrics.density).roundToInt())
             }?.top ?: height
-            val bottomReserve = if (state.isCompact) liveReserve
-                else if (voicePillMoving) voicePillReserveTop ?: liveReserve
-                else liveReserve.also { voicePillReserveTop = it }
+            val bottomReserve = if (state.voiceCollapsed && voicePillMoving) voicePillReserveTop ?: liveReserve
+                else liveReserve.also { voicePillReserveTop = if (state.voiceCollapsed) it else null }
             outInsets.contentTopInsets = bottomReserve.coerceIn(0, height)
             outInsets.visibleTopInsets = bottomReserve.coerceIn(0, height)
             outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION

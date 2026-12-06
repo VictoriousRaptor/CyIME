@@ -132,7 +132,8 @@ internal class ImeGlassBlurWindow(
     }
 
     fun setVisible(visible: Boolean) {
-        if (this.visible != visible) failedToken = null
+        if (this.visible == visible) return
+        failedToken = null
         this.visible = visible
         refresh()
     }

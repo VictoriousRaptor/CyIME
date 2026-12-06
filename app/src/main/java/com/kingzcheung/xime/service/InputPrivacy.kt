@@ -18,6 +18,7 @@ internal class InputPrivacy(
     private var lockWordOrder = false
     private var passwordDisableLearning = true
     private var currentNoPersonalized = false
+    private var editorOpen = false
 
     /** The saved switch at start-up; the first field applies it to the engine. */
     fun loadManual(on: Boolean) { IncognitoState.manual = on }
@@ -34,12 +35,15 @@ internal class InputPrivacy(
 
     fun setPasswordDisableLearning(on: Boolean) {
         passwordDisableLearning = on
-        syncSensitiveEditor()
-        apply()
+        if (editorOpen) {
+            syncSensitiveEditor()
+            apply()
+        }
     }
 
     /** A new field: password fields and fields asking for no personalized learning stay private. */
     fun beginEditor(attribute: EditorInfo?) {
+        editorOpen = true
         currentNoPersonalized = IncognitoState.hasNoPersonalizedLearning(attribute)
         IncognitoState.passwordEditor = IncognitoState.isPasswordInput(attribute)
         IncognitoState.passwordField = IncognitoState.isPasswordField(attribute)
@@ -53,6 +57,8 @@ internal class InputPrivacy(
 
     /** The field closed: copies after this did not come from a password field, and password-editor isolation clears. Learning waits for the next field. */
     fun endEditor() {
+        editorOpen = false
+        currentNoPersonalized = false
         IncognitoState.passwordField = false
         IncognitoState.passwordEditor = false
     }

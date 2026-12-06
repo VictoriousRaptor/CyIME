@@ -252,10 +252,6 @@ fun KeyboardView(
     fixedBottomInsetDp: Int = 0,
     fixedHeightRange: IntRange? = null,
     inputSessionManagedByHost: Boolean = false,
-    /** Hidden IME views keep their composition, but must release transient magnifier resources. */
-    inputViewVisible: Boolean = true,
-    /** Records hidden intervals even when hide/show callbacks arrive before the next frame. */
-    inputViewEpoch: Long = 0L,
     /** Index in the displayed candidate source, including the expanded page's optional filter. */
     hardwareCandidateHighlight: Int? = null,
     /** Number shortcuts are useful only while a physical keyboard is connected. */
@@ -476,13 +472,6 @@ fun KeyboardView(
     // 全屏手写时表情、编辑(方向)等面板回到平时键盘的大小（11-05），不再铺满整个屏幕。
     val handwritingOverlaySlot = handwritingPanelSlot(state.handwritingExpanded, state.handwritingNormalHeightDp,
         state.handwritingControlsWidthDp, state.handwritingControlsOffsetX, state.keyboardWidthDp, state.keyboardHeightDp)
-    var spaceCursorActive by remember(state.inputSessionId, inputViewVisible, inputViewEpoch) { mutableStateOf(false) }
-    val cursorMagnifierEnabled = inputViewVisible && inputPreferences.cursorMagnifierEnabled &&
-        !com.kingzcheung.xime.settings.IncognitoState.passwordField
-    val bottomLiftCursorActive = if (cursorMagnifierEnabled) remember(state.inputSessionId, inputViewEpoch) { mutableStateOf(false) } else null
-    val panelCursorActive = if (cursorMagnifierEnabled) remember(state.inputSessionId, inputViewEpoch) { mutableStateOf(false) } else null
-    val showCursorMagnifier = cursorMagnifierEnabled &&
-        (spaceCursorActive || bottomLiftCursorActive?.value == true || panelCursorActive?.value == true)
     val floatingBottomClearance = remember(state.isFloatingMode) { mutableFloatStateOf(0f) }
     // 上拉变悬浮后接着跟手：换模式时这一层不变，由它接着读手指。
     val undockFollow = remember { KeyboardUndockFollow() }
@@ -575,10 +564,7 @@ fun KeyboardView(
             onCursorMove = callbacks.onCursorMove,
             onCursorMoveVertical = callbacks.onCursorMoveVertical,
             // 进入移光标时键盘不压淡、不盖字（用户 11-15：遮罩把键缝动效挡住了）；提示写在空格自己上面（SpaceKeyButton）。
-            onCursorModeChange = { active ->
-                spaceCursorActive = active
-                if (active) callbacks.onPreeditCursorMove?.invoke("preedit_cursor:0")
-            },
+            onCursorModeChange = { active -> if (active) callbacks.onPreeditCursorMove?.invoke("preedit_cursor:0") },
             onVoiceModeChange = callbacks.onVoiceModeChange,
             onVoiceToggle = callbacks.onVoiceStickyToggle,
             onVoiceHoldEnd = callbacks.onVoiceHoldEnd,
@@ -1014,9 +1000,9 @@ fun KeyboardView(
         }
         var preeditRequest by remember(state.inputSessionId, state.currentSchemaId) { mutableIntStateOf(0) }
         var preeditFrame by remember { mutableStateOf<com.kingzcheung.xime.rime.PinyinEditSession?>(null) }
-        val preeditMagnifierAnchor = if (showCursorMagnifier) remember(state.inputSessionId, inputViewEpoch) {
+        val preeditMagnifierAnchor = remember(state.inputSessionId) {
             mutableStateOf<com.kingzcheung.xime.service.HardwareCursorAnchor?>(null)
-        } else null
+        }
         var preeditOpening by remember(state.inputSessionId, state.currentSchemaId, state.isAsciiMode) { mutableStateOf(false) }
         val pendingPreeditMoves = remember(state.inputSessionId, state.currentSchemaId, state.isAsciiMode) { mutableListOf<String>() }
         fun editPreedit(key: String? = null, caret: Int? = null, text: String? = null) {
@@ -2621,9 +2607,7 @@ fun KeyboardView(
                 when (mainType) {
                     MainType.FULL -> {
                         val suppressCursorMove = remember { mutableStateOf(false) }
-                        val cursorMod = keyboardSwipeCursor(callbacks.onCursorMove, inputPreferences, suppressCursorMove) {
-                            panelCursorActive?.value = it
-                        }
+                        val cursorMod = keyboardSwipeCursor(callbacks.onCursorMove, inputPreferences, suppressCursorMove)
 
                         val fullScreenOnKeyPress: (String) -> Unit = { key ->
                             when {
@@ -2817,9 +2801,7 @@ fun KeyboardView(
                                 modifier = Modifier.matchParentSize(),
                             )
                             }
-                            BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove) {
-                                bottomLiftCursorActive?.value = it
-                            }
+                            BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove)
                         }
                     }
 
@@ -2891,9 +2873,7 @@ fun KeyboardView(
                             specialKeyTextColor = specialKeyTextColor,
                             modifier = Modifier.weight(1f),
                         )
-                        BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove) {
-                            bottomLiftCursorActive?.value = it
-                        }
+                        BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove)
                     }
 
                     MainType.STROKE -> {
@@ -2929,9 +2909,7 @@ fun KeyboardView(
                     state.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD
                 val numberSpacing = kbKey.spacingFor(numberKeyboardSpacingSection(state.inputProfile, state.isAsciiMode))
                 val panelSuppressCursorMove = remember { mutableStateOf(false) }
-                val panelCursorMod = keyboardSwipeCursor(callbacks.onCursorMove, inputPreferences, panelSuppressCursorMove) {
-                    panelCursorActive?.value = it
-                }
+                val panelCursorMod = keyboardSwipeCursor(callbacks.onCursorMove, inputPreferences, panelSuppressCursorMove)
                 CompositionLocalProvider(LocalSuppressCursorMove provides panelSuppressCursorMove,
                     LocalKeyReleaseFeedback provides callbacks.onKeyRelease) {
                 when (panelType) {
@@ -3009,9 +2987,7 @@ fun KeyboardView(
 
                 }
                 }
-                BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove) {
-                    bottomLiftCursorActive?.value = it
-                }
+                BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove)
             }
             } // Full candidate panel reveals over the complete keyboard body.
             KeyboardPanelReveal(
@@ -3058,27 +3034,25 @@ fun KeyboardView(
                 // 外壳单独一个函数（KeyboardBottomRowHost）：写在这个大 lambda 里会让它在正式包里超过 256 个寄存器（R8 会写错指令，见 proguard-rules.pro）。
                 // 这一排的按钮就地算，不留成整段都活着的局部变量（省寄存器）。
                 KeyboardBottomRowHost(state, inlineEditor, state.bottomButtons.mapNotNull(::quickAction), candidateTextColor, dividerColor, accentColor,
-                    candidateSelectedTextColor, keyBgColor, voiceAmplitudeState, callbacks,
-                    onCursorModeChange = { bottomLiftCursorActive?.value = it })
+                    candidateSelectedTextColor, keyBgColor, voiceAmplitudeState, callbacks)
             }
 
             val configuration = LocalConfiguration.current
             val isLandscapeBottom = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         }
 
-        if (showCursorMagnifier) {
-            val usePreeditBar = inputPreferences.showCodeInCandidateBar && preeditEditSession != null
-            val preedit = preeditFrame?.takeIf { usePreeditBar && it.isActive() }
-            CursorMagnifier(state.inputSessionId, callbacks.readCursorMagnifierText.takeUnless {
-                preeditOpening || usePreeditBar
-            },
-                keyBgColor, keyTextColor, accentColor,
-                composition = preedit?.let { CursorMagnifierText.from(it.text, it.caret) },
-                readAnchor = if (preedit != null)
-                    ({ preeditMagnifierAnchor?.value }) else callbacks.readCursorMagnifierAnchor,
-                onTrackingChange = callbacks.onCursorMagnifierTracking,
-                widthDp = inputPreferences.cursorMagnifierWidthDp)
-        }
+        CursorMagnifierOverlay(
+            sessionId = state.inputSessionId,
+            inputPreferences = inputPreferences,
+            callbacks = callbacks,
+            keyBgColor = keyBgColor,
+            keyTextColor = keyTextColor,
+            accentColor = accentColor,
+            preeditOpening = preeditOpening,
+            preeditEditSession = preeditEditSession,
+            preeditFrame = preeditFrame,
+            preeditMagnifierAnchor = preeditMagnifierAnchor,
+        )
 
         // 下面三块盖在键盘上的提示（语音没起来、方案还在加载、正在加载词库）各自是单独的函数：写在这个大 lambda 里
         // 它在正式包里会超过 256 个寄存器，R8 会写错指令（见 proguard-rules.pro）。
@@ -3955,10 +3929,47 @@ private fun ClipboardSearchResults(
  * 只认真按着的 Shift：单次大写（含句首自动大写）亮着时滑动照旧只移光标，不变成选中。
  */
 @Composable
+private fun CursorMagnifierOverlay(
+    sessionId: Long,
+    inputPreferences: KeyboardInputPreferences,
+    callbacks: KeyboardCallbacks,
+    keyBgColor: Color,
+    keyTextColor: Color,
+    accentColor: Color,
+    preeditOpening: Boolean,
+    preeditEditSession: com.kingzcheung.xime.rime.PinyinEditSession?,
+    preeditFrame: com.kingzcheung.xime.rime.PinyinEditSession?,
+    preeditMagnifierAnchor: State<com.kingzcheung.xime.service.HardwareCursorAnchor?>?,
+) {
+    val visible = callbacks.cursorMagnifier.isInputViewVisible()
+    val epoch = callbacks.cursorMagnifier.inputViewEpoch()
+    val active = SpaceCursorShift.active
+    val gestureToken = SpaceCursorShift.gestureToken
+    val suppressedToken = remember(sessionId, visible, epoch) {
+        if (active) gestureToken else -1L
+    }
+    val enabled = visible && inputPreferences.cursorMagnifierEnabled &&
+        !com.kingzcheung.xime.settings.IncognitoState.passwordField
+    if (!enabled || !active || gestureToken == suppressedToken) return
+    val usePreeditBar = inputPreferences.showCodeInCandidateBar && preeditEditSession != null
+    val preedit = preeditFrame?.takeIf { usePreeditBar && it.isActive() }
+    CursorMagnifier(
+        sessionId = sessionId,
+        readText = callbacks.readCursorMagnifierText.takeUnless { preeditOpening || usePreeditBar },
+        background = keyBgColor,
+        foreground = keyTextColor,
+        accent = accentColor,
+        composition = preedit?.let { CursorMagnifierText.from(it.text, it.caret) },
+        readAnchor = if (preedit != null) ({ preeditMagnifierAnchor?.value }) else callbacks.readCursorMagnifierAnchor,
+        onTrackingChange = callbacks.onCursorMagnifierTracking,
+        widthDp = inputPreferences.cursorMagnifierWidthDp,
+    )
+}
+
+@Composable
 private fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences: KeyboardInputPreferences,
-    suppressCursorMove: androidx.compose.runtime.MutableState<Boolean>, onCursorModeChange: (Boolean) -> Unit): Modifier {
+    suppressCursorMove: androidx.compose.runtime.MutableState<Boolean>): Modifier {
     val currentOnCursorMove = rememberUpdatedState(onCursorMove)
-    val currentModeChange by rememberUpdatedState(onCursorModeChange)
     val cursorUnitPx = rememberCursorUnitPx()
     val cursorRootView = LocalView.current.rootView
     if (onCursorMove == null || inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD) return Modifier
@@ -3979,7 +3990,6 @@ private fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences
                 if (isCursorGesture) {
                     uptimeMillis?.let { SpaceAfterCursorGuard.mark(it) }
                     SpaceCursorShift.end()
-                    currentModeChange(false)
                 }
                 isCursorGesture = false
             }
@@ -4014,7 +4024,6 @@ private fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences
                         } else if (keyboardSwipeHorizontal(dx, dy)) {
                             if (!isCursorGesture && kotlin.math.abs(dx) > activationThresholdPx) {
                                 isCursorGesture = true
-                                currentModeChange(true)
                                 lastX = change.position.x
                                 // 按住 Shift 滑是选中；单次大写不算（见上）。
                                 SpaceCursorShift.begin(oneShotShift = false)
@@ -4034,10 +4043,7 @@ private fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences
                     // 还有手指按着（比如按住 Shift 的那根）就接着等：松开滑动的手指再滑一次照样能移、能选。
                 } while (event.changes.any { it.pressed })
             } finally {
-                if (isCursorGesture) {
-                    SpaceCursorShift.end()
-                    currentModeChange(false)
-                }
+                if (isCursorGesture) SpaceCursorShift.end()
             }
         }
     }
@@ -4069,7 +4075,6 @@ private fun KeyboardBottomRowHost(
     keyBgColor: Color,
     voiceAmplitudeState: State<Float>,
     callbacks: KeyboardCallbacks,
-    onCursorModeChange: (Boolean) -> Unit = {},
 ) {
     val editingInline = inlineEditor.active
     val bottomLayout = QuickActionLayout(state.toolbarButtons, state.menuButtons, state.bottomButtons)
@@ -4090,7 +4095,6 @@ private fun KeyboardBottomRowHost(
             voiceState = state.voiceRecognitionState,
             // 长按两秒拖动换位后保存；这个键盘上没显示的（别的键盘专用、语音关着时的麦克风）按原位置放回。
             onCursorMove = if (LocalKeyboardInputPreferences.current.bottomLiftCursor) callbacks.onCursorMove else null,
-            onCursorModeChange = onCursorModeChange,
             onReorder = if (editingInline) null else callbacks.onUpdateQuickActions?.let { save ->
                 { ids: List<String> ->
                     save(QuickActionLayout.restoreHidden(

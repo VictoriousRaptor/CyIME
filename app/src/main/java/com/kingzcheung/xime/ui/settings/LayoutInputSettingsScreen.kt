@@ -110,12 +110,6 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                     SettingsItem(Icons.TwoTone.SwapHoriz, "26 键底栏", "调整底栏顺序，添加或移除逗号、句号",
                         onClick = { onNavigate(SettingsRoutes.QwertyBottomRow) }, showArrow = true)
                     HorizontalDivider()
-                    SettingsToggleItem(Icons.TwoTone.SpaceBar, "123 和 !@# 对调",
-                        "主键盘底排 123 在左、!@# 在右",
-                        checked = settings.swapModeKeys, onCheckedChange = {
-                            settings = settings.copy(swapModeKeys = it); settings.save(context)
-                        })
-                    HorizontalDivider()
                     SettingsToggleItem(Icons.TwoTone.Gesture, "底排标点固定上滑",
                         "底栏的逗号、句号键和数字键盘的点键：上滑或长按输入右上角的符号。关闭后跟随全局角标设置。",
                         checked = settings.bottomPunctuationSwipeUp, onCheckedChange = {

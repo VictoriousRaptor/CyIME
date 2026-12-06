@@ -84,7 +84,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run All Gradle Unit Tests
+      - name: Run Unit Tests
         run: |
           git show -s --format='%H %s' HEAD
           # Print test starts and record active tests so a stalled JVM leaves a thread dump.
@@ -108,7 +108,7 @@ jobs:
           EOF
           # JVM tests do not load Android JNI libraries. Japanese dictionary tests
           # supply their own fixtures; keep the generated Chinese/stroke/cangjie assets.
-          ./gradlew test --continue --no-daemon --max-workers=2 --console=plain \
+          ./gradlew :app:testDebugUnitTest :plugin-core:testDebugUnitTest --continue --no-daemon --max-workers=2 --console=plain \
             -I "$RUNNER_TEMP/ci-test-logging.gradle" \
             -x :app:prepareAzooKeyLibraries \
             -x :app:prepareOfflineTranslateLibraries \

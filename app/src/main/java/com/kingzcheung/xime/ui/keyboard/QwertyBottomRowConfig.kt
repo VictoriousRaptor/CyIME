@@ -89,8 +89,22 @@ data class QwertyBottomRowConfig private constructor(val keys: List<QwertyBottom
 
 internal data class QwertyBottomSlot(val key: QwertyBottomKey?, val weight: Float, val special: Boolean)
 
+private const val ALL_26_LETTERS_MASK = (1 shl 26) - 1
+
 /** Match layout facts, including rearranged 26-key alphabets and extra semicolon/choonpu keys. */
-internal fun usesCustom26BottomRow(profile: InputProfile, rows: List<List<String>>): Boolean =
-    profile.layout.kind == LayoutKind.ALPHABETIC && rows.size == 3 &&
-        rows.flatten().all { it.length == 1 } &&
-        rows.flatten().filter { it.single() in 'a'..'z' }.sorted() == ('a'..'z').map(Char::toString)
+internal fun usesCustom26BottomRow(profile: InputProfile, rows: List<List<String>>): Boolean {
+    if (profile.layout.kind != LayoutKind.ALPHABETIC || rows.size != 3) return false
+    var mask = 0
+    for (row in rows) {
+        for (key in row) {
+            if (key.length != 1) return false
+            val c = key[0]
+            if (c in 'a'..'z') {
+                val bit = 1 shl (c - 'a')
+                if ((mask and bit) != 0) return false
+                mask = mask or bit
+            }
+        }
+    }
+    return mask == ALL_26_LETTERS_MASK
+}

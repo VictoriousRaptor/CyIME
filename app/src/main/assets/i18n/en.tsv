@@ -2358,7 +2358,7 @@ Ctrl（!@# 键）	Ctrl (the !@# key)
 空格右侧句号键	Period key right of space
 开启后空格让出一个键宽。	When on, space gives up one key width.
 123 和 !@# 对调	Swap 123 and !@#
-主键盘底排 123 在左、!@# 在右	123 on the left and !@# on the right of the main keyboard’s bottom row
+底排 123 在左、!@# 在右，符号页和数字页跟着对调	123 on the left and !@# on the right; the symbol and number pages follow
 底排标点固定上滑	Bottom-row punctuation always swipes up
 逗号键分词	Comma key separator
 没在打拼音时输入 '。九键照旧用 1 键分词。	types ' when not typing pinyin. 9-key still uses the 1 key as separator.
@@ -5136,3 +5136,40 @@ TLS 握手失败	TLS handshake failed
 数字行开着时不需要	Not needed while the number row is on
 密码框临时关闭学习	Pause learning in password fields
 在密码输入框临时关闭学习与记忆，离开后恢复	Temporarily stop learning and memory in password fields, and resume after leaving
+光标放大镜	Cursor magnifier
+长按空格、滑动底部留白或键盘面板移光标时，放大当前行文字。	Magnify text around the caret when moving the cursor from space, bottom margin, or the keyboard panel.
+放大镜宽度	Magnifier width
+放大镜宽度：{0} dp	Magnifier width: {0} dp
+宽度 50–200 dp，每档 10 dp，默认 70 dp，以屏幕可用宽度为上限。	Width 50–200 dp in 10 dp steps (default 70 dp), capped by available screen width.
+26 键底栏	26-key bottom row
+调整符号、数字、语言和标点的顺序与显示	Arrange and show or hide symbol, number, language, and punctuation keys
+调整底栏顺序，添加或移除逗号、句号	Reorder bottom-row keys, and add or remove comma and period
+中英混输、字母错位、底栏顺序、分词键	Mixed input, key stagger, bottom-row order, separator keys
+其他布局底栏	Other layouts bottom row
+其他布局语言键放左侧	Language key on left (other layouts)
+26 键请在「26 键底栏」调整。其他布局将语言键放到数字键或合并按钮右侧。	Adjust 26-key layouts in "26-key bottom row". On other layouts, place the language key right of the number or combined mode key.
+26 键请在「26 键底栏」调整。其他布局主键盘 123 在左、!@# 在右。	Adjust 26-key layouts in "26-key bottom row". On other layouts, place 123 on the left and !@# on the right.
+其他字母布局逗号键	Comma key on other alphabetic layouts
+14 键等其他字母布局在空格左侧显示逗号；关闭后空格加宽。26 键单独设置。	Show comma left of space on 14-key and other alphabetic layouts; off widens space. 26-key is configured separately.
+其他字母布局句号键	Period key on other alphabetic layouts
+14 键等其他字母布局在空格右侧显示句号；关闭后空格加宽。26 键单独设置。	Show period right of space on 14-key and other alphabetic layouts; off widens space. 26-key is configured separately.
+更多选项	More options
+点按格子调整顺序；逗号、句号可以移除或加回。修改立即生效。	Tap a key to reorder; comma and period can be removed or added back. Changes apply immediately.
+添加标点	Add punctuation
+空格必须保留，可将其他键移到空格任意一侧；回车固定最右。左右两端各两个键使用特殊颜色。	Space cannot be removed; other keys can move to either side of space. Enter stays on the far right. The two keys at each end use accent styling.
+只保留一个标点时，副符号是另一种标点；两种都显示时沿用全角、半角规则。	When only one punctuation key is shown, its secondary symbol is the other; when both are shown, full/half-width rules apply.
+符号键	Symbol key
+数字键	Number key
+逗号键	Comma key
+句号键	Period key
+语言键	Language key
+空格键	Space key
+回车键	Enter key
+空格必须保留。移动其他按键可以调整空格两侧的排列。	Space must stay. Move other keys to arrange either side of space.
+回车固定在最右侧。	Enter stays on the far right.
+， 逗号键	, Comma key
+。 句号键	. Period key
+恢复默认底栏？	Restore default bottom row?
+从中文26键复制符号	Copy symbols from Chinese 26-key
+选一套，按原样覆盖英文26键「{0}」的符号。	Choose a preset to overwrite the English 26-key "{0}" symbols as-is.
+已从中文26键复制「{0}」的符号	Copied "{0}" symbols from Chinese 26-key

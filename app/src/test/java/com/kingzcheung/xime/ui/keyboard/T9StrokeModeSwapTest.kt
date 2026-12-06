@@ -38,11 +38,11 @@ class T9StrokeModeSwapTest {
         on { inputBuffer } doReturn ""
     }
 
-    private fun showT9(swapped: Boolean) {
+    private fun showT9(swapped: Boolean, cycle: Boolean = false) {
         AppFonts.initialize(rule.activity.application)
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {})
         rule.setContent {
-            CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences(swapModeKeys = swapped)) {
+            CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences(swapModeKeys = swapped, symbolKeyCycle = cycle)) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(360.dp, 260.dp)) {
                         T9KeyboardLayout({}, callbacks, KeyboardUiState(currentSchemaId = "t9_pinyin"),
@@ -55,11 +55,11 @@ class T9StrokeModeSwapTest {
         rule.waitForIdle()
     }
 
-    private fun showStroke(swapped: Boolean) {
+    private fun showStroke(swapped: Boolean, cycle: Boolean = false) {
         AppFonts.initialize(rule.activity.application)
         KeysConfigHelper.loadConfig(rule.activity.application)
         rule.setContent {
-            CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences(swapModeKeys = swapped)) {
+            CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences(swapModeKeys = swapped, symbolKeyCycle = cycle)) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(360.dp, 260.dp)) {
                         StrokeKeyboardLayout({}, Color.DarkGray, Color.White, Color.Gray,
@@ -91,5 +91,17 @@ class T9StrokeModeSwapTest {
     @Test fun strokeSwappedPutsNumbersOnLeft() {
         showStroke(swapped = true)
         assertTrue(left("mode-slot-2") < left("mode-slot-1"))
+    }
+
+    @Test fun t9SwappedWithCycleKeepsSingleSlotWithoutCrashing() {
+        showT9(swapped = true, cycle = true)
+        rule.onNodeWithTag("mode-slot-1", true).assertExists()
+        rule.onNodeWithTag("mode-slot-2", true).assertDoesNotExist()
+    }
+
+    @Test fun strokeSwappedWithCycleKeepsSingleSlotWithoutCrashing() {
+        showStroke(swapped = true, cycle = true)
+        rule.onNodeWithTag("mode-slot-1", true).assertExists()
+        rule.onNodeWithTag("mode-slot-2", true).assertDoesNotExist()
     }
 }

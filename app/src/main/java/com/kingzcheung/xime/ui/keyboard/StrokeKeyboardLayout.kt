@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -504,8 +503,9 @@ private fun StrokeKeyboardContent(
                     }
                 }
             }
+            val modePrefs = LocalKeyboardInputPreferences.current
             KeyboardModeKey(
-                slot = com.kingzcheung.xime.keyboard.modeSlotOrder(LocalKeyboardInputPreferences.current.swapModeKeys)[0],
+                slot = com.kingzcheung.xime.keyboard.modeSlotOrder(modePrefs.swapModeKeys, modePrefs.symbolKeyCycle)[0],
                 onKeyPress = onKeyPress,
                 backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
                 modifier = Modifier.fillMaxWidth().weight(1f), onKeyPressDown = onKeyPressDown,
@@ -570,35 +570,36 @@ private fun StrokeKeyboardContent(
             Row(
                 modifier = Modifier.fillMaxWidth().weight(1f),
             ) {
-                val languageOnLeft = LocalKeyboardInputPreferences.current.languageKeyOnLeft
-                @Composable fun LanguageKey() {
-                    LanguageKeyButton(
-                        icon = rememberVectorPainter(Icons.Default.Language),
-                        onClick = { onKeyPress("ime_switch") },
-                        backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
-                        modifier = Modifier.weight(NineGridFrame.BOTTOM_LANGUAGE),
-                        onPress = { onKeyPressDown?.invoke("ime_switch") },
-                        shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
-                    )
-                }
-                if (!LocalKeyboardInputPreferences.current.symbolKeyCycle) KeyboardModeKey(
-                    slot = 2, onKeyPress = onKeyPress,
+                val bottomPrefs = LocalKeyboardInputPreferences.current
+                val languageOnLeft = bottomPrefs.languageKeyOnLeft
+                if (!bottomPrefs.symbolKeyCycle) KeyboardModeKey(
+                    slot = com.kingzcheung.xime.keyboard.modeSlotOrder(bottomPrefs.swapModeKeys, bottomPrefs.symbolKeyCycle)[1],
+                    onKeyPress = onKeyPress,
                     backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
                     modifier = Modifier.weight(NineGridFrame.BOTTOM_MODE), onKeyPressDown = onKeyPressDown,
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
                 )
-                if (languageOnLeft) LanguageKey()
+                if (languageOnLeft) NineGridLanguageKey(
+                    onKeyPress = onKeyPress, onKeyPressDown = onKeyPressDown,
+                    backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
+                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+                )
                 StrokeSpaceButton(
                     onKeyPress = onKeyPress,
                     onKeyPressDown = onKeyPressDown,
                     backgroundColor = keyBackgroundColor,
                     textColor = keyTextColor,
-                    modifier = Modifier.weight(NineGridFrame.spaceWeight(LocalKeyboardInputPreferences.current.symbolKeyCycle)),
+                    modifier = Modifier.weight(NineGridFrame.spaceWeight(bottomPrefs.symbolKeyCycle)),
                     shadowEnabled = shadowEnabled,
                     shadowElevation = shadowElevation,
                     shadowShapeRadius = shadowShapeRadius,
                 )
-                if (!languageOnLeft) LanguageKey()
+                // 与九键底排同位：原来这里是半角「.」（上游遗留），语言键原在第 3 行占着 9 的位置。
+                if (!languageOnLeft) NineGridLanguageKey(
+                    onKeyPress = onKeyPress, onKeyPressDown = onKeyPressDown,
+                    backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
+                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+                )
             }
         }
 

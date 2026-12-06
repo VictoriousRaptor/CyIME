@@ -1206,7 +1206,9 @@ fun KeyboardLayout(
                     val bottom = letterKeyboardBottomRow(keyRows, fourteenKey || zhuyin)
                     // 空格左侧逗号、右侧句号；只开逗号时沿用原配置的逗号键。
                     val bottomPrefs = LocalKeyboardInputPreferences.current
-                    val customBottom = usesCustom26BottomRow(uiState.inputProfile, keyRows)
+                    val customBottom = remember(uiState.inputProfile, keyRows) {
+                        usesCustom26BottomRow(uiState.inputProfile, keyRows)
+                    }
                     val modeSlots = com.kingzcheung.xime.keyboard.modeSlotOrder(bottomPrefs.swapModeKeys, bottomPrefs.symbolKeyCycle)
                     val commaOnLeft = if (customBottom) QwertyBottomKey.COMMA in bottomPrefs.qwertyBottomRow.keys else bottomPrefs.qwertyCommaKey
                     val periodOnRight = if (customBottom) QwertyBottomKey.PERIOD in bottomPrefs.qwertyBottomRow.keys else bottomPrefs.qwertyPeriodKey && !zhuyinAligned
@@ -1229,7 +1231,7 @@ fun KeyboardLayout(
                     // 注音键盘长按逗号出配置里的标点气泡；气泡里写什么就原样上屏什么。
                     val commaLongPress = zhuyinCommaLongPressItems(zhuyin, isAsciiMode, KeysConfigHelper.getKeyGesture("'", isAsciiMode))
                     @Composable
-                    fun RowScope.PunctuationKey(key: SpacePunctuationKey, tag: String, split: Boolean = false,
+                    fun PunctuationKey(key: SpacePunctuationKey, tag: String, modifier: Modifier, split: Boolean = false,
                         colors: KeyboardKeyColors = KeyboardKeyColors(keyBackgroundColor, keyTextColor),
                         longPress: List<String>? = null) =
                         // 主副字符已按全角/半角写定并原样上屏；键面不能再转一次，否则角标与副字符的宽度相反。
@@ -1243,7 +1245,7 @@ fun KeyboardLayout(
                             onClick = { commitPunctuation(key.primary) },
                             backgroundColor = colors.background,
                             textColor = colors.foreground,
-                            modifier = Modifier.weight(bottom.punctuation).testTag(tag),
+                            modifier = modifier.testTag(tag),
                             swipeText = key.alternate.ifEmpty { null },
                             symbolInputText = key.alternate.ifEmpty { null },
                             onSwipe = if (key.alternate.isEmpty()) null else { _ -> commitPunctuation(key.alternate) },
@@ -1271,7 +1273,7 @@ fun KeyboardLayout(
                             .weight(1f),
                     ) {
                         val languageOnLeft = bottomPrefs.languageKeyOnLeft
-                        @Composable fun LanguageKey(colors: KeyboardKeyColors = KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor)) {
+                        @Composable fun LanguageKey(modifier: Modifier, colors: KeyboardKeyColors = KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor)) {
                             // earth — 从配置读取
                             val k4KeyGesture = KeysConfigHelper.getKeyGesture("earth", isAsciiMode)
                             val k4TapAction = k4KeyGesture?.tap?.action
@@ -1352,7 +1354,7 @@ fun KeyboardLayout(
                                     onClick = k4OnClick,
                                     backgroundColor = colors.background,
                                     iconColor = colors.foreground,
-                                    modifier = Modifier.weight(bottom.language),
+                                    modifier = modifier,
                                     onPress = { onKeyPressDown?.invoke(k4TapValue) },
                                     onRelease = { onKeyRelease?.invoke(k4TapValue) },
                                     swipeText = k4SwipeUpLabel.takeIf { it.isNotEmpty() },
@@ -1372,7 +1374,7 @@ fun KeyboardLayout(
                                     onClick = k4OnClick,
                                     backgroundColor = colors.background,
                                     textColor = colors.foreground,
-                                    modifier = Modifier.weight(bottom.language),
+                                    modifier = modifier,
                                     icon = k4Icon,
                                     swipeText = k4SwipeUpLabel.takeIf { it.isNotEmpty() },
                                     swipeDownText = k4SwipeDownBubbleText,
@@ -1393,7 +1395,12 @@ fun KeyboardLayout(
                             }
 
                         }
-                        @Composable fun EnterKey(colors: KeyboardKeyColors = KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor)) {
+                        // 回车 — 硬编码。按住 !@# 时另一根手指点回车、或从 !@# 拖到回车上松手：Ctrl+回车，发送（用户 11-03）。
+                        // 按住 Shift 点回车、或从 Shift 拖到回车上松手：Shift+回车，换行（用户 11-04）。
+                        // 只认手指按着的 Shift：自动大写、单次大写、大写锁定时的回车照常（不把句首回车变成换行）。
+                        // 和字母键同一种登记：位置记成状态，每次重组都按当前位置登记到当前这块键盘的目标里，
+                        // 不靠某一次布局回调（键盘重建、目标换了一份时回车不会漏登记）；id 每个回车键各一个，别的键盘撤销不到它。
+                        @Composable fun EnterKey(modifier: Modifier, colors: KeyboardKeyColors = KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor)) {
                             val enterTargetId = remember { Any() }
                             var enterBounds by remember { mutableStateOf(Rect.Zero) }
                             val shiftEnter: () -> Unit = {
@@ -1416,20 +1423,24 @@ fun KeyboardLayout(
                                 },
                                 backgroundColor = colors.background,
                                 textColor = colors.foreground,
-                                modifier = Modifier.weight(bottom.enter).testTag("qwerty-enter-key")
+                                modifier = modifier.testTag("qwerty-enter-key")
                                     .onGloballyPositioned { enterBounds = dragSpace.bounds(it) },
                                 onPress = { onKeyPressDown?.invoke("enter") },
                                 onRelease = { onKeyRelease?.invoke("enter") },
                                 shadowEnabled = shadowEnabled,
                                 shadowElevation = shadowElevation,
                                 shadowShapeRadius = shadowShapeRadius,
+                                // 「回车发送」时长按换行（#169）；按着 !@# 时照旧 Ctrl+回车。
                                 onLongClick = enterLongPressNewline(enterKeyText) { if (!shiftSlideTargets.ctrlEnter()) shiftEnter() },
                             )
                         }
 
                         if (customBottom) {
+                            val bottomSlots = remember(bottomPrefs.qwertyBottomRow, bottomPrefs.symbolKeyCycle, splitKeyboard) {
+                                bottomPrefs.qwertyBottomRow.slots(bottomPrefs.symbolKeyCycle, splitKeyboard)
+                            }
                             var spacePart = 0
-                            bottomPrefs.qwertyBottomRow.slots(bottomPrefs.symbolKeyCycle, splitKeyboard).forEach { slot ->
+                            bottomSlots.forEach { slot ->
                                 val key = slot.key
                                 val part = if (key == QwertyBottomKey.SPACE) spacePart++ else 0
                                 if (key == null) SplitGapSpacer(3, splitGapDp)
@@ -1437,34 +1448,33 @@ fun KeyboardLayout(
                                     val colors = if (slot.special) KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor)
                                         else KeyboardKeyColors(keyBackgroundColor, keyTextColor)
                                     Box(Modifier.weight(slot.weight).fillMaxHeight().testTag("qwerty-bottom:${key.id}")) {
-                                        Row(Modifier.fillMaxSize()) {
-                                            CompositionLocalProvider(LocalFunctionKeyColors provides colors, LocalEnterKeyColors provides colors) {
-                                                if (isVoiceMode && !isVoiceSticky && key != QwertyBottomKey.SPACE) {
-                                                    DummyKeyButton(backgroundColor = colors.background.copy(alpha = .5f), modifier = Modifier.weight(1f))
-                                                } else when (key) {
-                                                    QwertyBottomKey.SYMBOLS, QwertyBottomKey.NUMBERS -> KeyboardModeKey(
-                                                        slot = if (key == QwertyBottomKey.SYMBOLS) 1 else 2,
-                                                        onKeyPress = onKeyPress, backgroundColor = colors.background, textColor = colors.foreground,
-                                                        modifier = Modifier.weight(1f), onKeyPressDown = onKeyPressDown,
-                                                        shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
-                                                        ctrlTargets = shiftSlideTargets,
-                                                        onCtrlShortcut = { letter -> onGestureAction(GestureAction.COMMAND,
-                                                            com.kingzcheung.xime.keyboard.CtrlShortcuts.command(letter)) },
-                                                    )
-                                                    QwertyBottomKey.COMMA -> leftPunctuation?.let { PunctuationKey(it, "qwerty-punctuation-key", leftSplit, colors, commaLongPress) }
-                                                    QwertyBottomKey.PERIOD -> rightPunctuation?.let { PunctuationKey(it, "qwerty-period-key", rightSplit, colors) }
-                                                    QwertyBottomKey.LANGUAGE -> LanguageKey(colors)
-                                                    QwertyBottomKey.ENTER -> EnterKey(colors)
-                                                    QwertyBottomKey.SPACE -> SpaceKey(
-                                                        schemaName = if (part == 0) schemaName else "",
-                                                        isAsciiMode = isAsciiMode && part == 0,
-                                                        isSttEnabled = isSttEnabled, isVoiceMode = isVoiceMode, voiceSticky = isVoiceSticky,
-                                                        keyBackgroundColor = colors.background, keyTextColor = colors.foreground,
-                                                        shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
-                                                        modifier = Modifier.weight(1f), onKeyPress = onKeyPress,
-                                                        onKeyPressDown = onKeyPressDown, onKeyRelease = onKeyRelease, onVoiceModeChange = onVoiceModeChange,
-                                                    )
-                                                }
+                                        CompositionLocalProvider(LocalFunctionKeyColors provides colors, LocalEnterKeyColors provides colors) {
+                                            val fill = Modifier.fillMaxSize()
+                                            if (isVoiceMode && !isVoiceSticky && key != QwertyBottomKey.SPACE) {
+                                                DummyKeyButton(backgroundColor = colors.background.copy(alpha = .5f), modifier = fill)
+                                            } else when (key) {
+                                                QwertyBottomKey.SYMBOLS, QwertyBottomKey.NUMBERS -> KeyboardModeKey(
+                                                    slot = if (key == QwertyBottomKey.SYMBOLS) 1 else 2,
+                                                    onKeyPress = onKeyPress, backgroundColor = colors.background, textColor = colors.foreground,
+                                                    modifier = fill, onKeyPressDown = onKeyPressDown,
+                                                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+                                                    ctrlTargets = shiftSlideTargets,
+                                                    onCtrlShortcut = { letter -> onGestureAction(GestureAction.COMMAND,
+                                                        com.kingzcheung.xime.keyboard.CtrlShortcuts.command(letter)) },
+                                                )
+                                                QwertyBottomKey.COMMA -> leftPunctuation?.let { PunctuationKey(it, "qwerty-punctuation-key", fill, leftSplit, colors, commaLongPress) }
+                                                QwertyBottomKey.PERIOD -> rightPunctuation?.let { PunctuationKey(it, "qwerty-period-key", fill, rightSplit, colors) }
+                                                QwertyBottomKey.LANGUAGE -> LanguageKey(fill, colors)
+                                                QwertyBottomKey.ENTER -> EnterKey(fill, colors)
+                                                QwertyBottomKey.SPACE -> SpaceKey(
+                                                    schemaName = if (part == 0) schemaName else "",
+                                                    isAsciiMode = isAsciiMode && part == 0,
+                                                    isSttEnabled = isSttEnabled, isVoiceMode = isVoiceMode, voiceSticky = isVoiceSticky,
+                                                    keyBackgroundColor = colors.background, keyTextColor = colors.foreground,
+                                                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+                                                    modifier = fill, onKeyPress = onKeyPress,
+                                                    onKeyPressDown = onKeyPressDown, onKeyRelease = onKeyRelease, onVoiceModeChange = onVoiceModeChange,
+                                                )
                                             }
                                         }
                                     }
@@ -1496,9 +1506,9 @@ fun KeyboardLayout(
                                     },
                                 )
                             }
-                            if (languageOnLeft) LanguageKey()
+                            if (languageOnLeft) LanguageKey(Modifier.weight(bottom.language))
 
-                            if (leftPunctuation != null) PunctuationKey(leftPunctuation, "qwerty-punctuation-key", leftSplit, longPress = commaLongPress)
+                            if (leftPunctuation != null) PunctuationKey(leftPunctuation, "qwerty-punctuation-key", Modifier.weight(bottom.punctuation), leftSplit, longPress = commaLongPress)
                             else if (commaOnLeft) {
                             // 逗号 — 从配置读取 "'"
                             val k2KeyGesture = KeysConfigHelper.getKeyGesture("'", isAsciiMode)
@@ -1643,7 +1653,7 @@ fun KeyboardLayout(
                             if (isVoiceMode && !isVoiceSticky) DummyKeyButton(
                                 backgroundColor = keyBackgroundColor.copy(alpha = 0.5f),
                                 modifier = Modifier.weight(bottom.punctuation)
-                            ) else PunctuationKey(rightPunctuation, "qwerty-period-key", rightSplit)
+                            ) else PunctuationKey(rightPunctuation, "qwerty-period-key", Modifier.weight(bottom.punctuation), rightSplit)
                         }
 
                         // 注音对齐排列的 ㄦ 和删除键：同 Gboard 直线型，排在空格右边。
@@ -1696,13 +1706,8 @@ fun KeyboardLayout(
                                 modifier = Modifier.weight(bottom.enter)
                             )
                         } else {
-                            if (!languageOnLeft) LanguageKey()
-                            // 回车 — 硬编码。按住 !@# 时另一根手指点回车、或从 !@# 拖到回车上松手：Ctrl+回车，发送（用户 11-03）。
-                            // 按住 Shift 点回车、或从 Shift 拖到回车上松手：Shift+回车，换行（用户 11-04）。
-                            // 只认手指按着的 Shift：自动大写、单次大写、大写锁定时的回车照常（不把句首回车变成换行）。
-                            // 和字母键同一种登记：位置记成状态，每次重组都按当前位置登记到当前这块键盘的目标里，
-                            // 不靠某一次布局回调（键盘重建、目标换了一份时回车不会漏登记）；id 每个回车键各一个，别的键盘撤销不到它。
-                            EnterKey()
+                            if (!languageOnLeft) LanguageKey(Modifier.weight(bottom.language))
+                            EnterKey(Modifier.weight(bottom.enter))
                         }
                         }
                     }

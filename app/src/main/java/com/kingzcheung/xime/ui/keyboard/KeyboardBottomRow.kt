@@ -32,7 +32,6 @@ internal fun KeyboardBottomButtonRow(
     voiceState: RecognitionState,
     onReorder: ((List<String>) -> Unit)?,
     onCursorMove: ((Int) -> Unit)?,
-    onCursorModeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 玻璃时字色和工具栏一样按玻璃算（CandidateBar 同一套），深色应用透上来也看得清。
@@ -54,7 +53,7 @@ internal fun KeyboardBottomButtonRow(
     val buttonBounds = remember { mutableStateMapOf<String, Rect>() }
     val buttons = actions.filterNot { it.item is ToolbarButtonItem.Blank }.map { it.item.id }
     Box(modifier.glassTextHalo(textSurface?.halo).testTag("keyboard-bottom-row")) {
-        val strip = if (onCursorMove == null) Modifier else Modifier.bottomLiftCursor(onCursorMove, onCursorModeChange) {
+        val strip = if (onCursorMove == null) Modifier else Modifier.bottomLiftCursor(onCursorMove) {
             buttons.mapNotNull { buttonBounds[it] }
         }
         Box(Modifier.fillMaxSize().then(strip), contentAlignment = Alignment.Center) {

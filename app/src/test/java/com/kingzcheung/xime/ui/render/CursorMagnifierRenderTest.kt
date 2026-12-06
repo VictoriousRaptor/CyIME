@@ -61,10 +61,11 @@ class CursorMagnifierRenderTest {
         KeyboardThemes.initFromConfig(app)
         AppFonts.initialize(app)
         SpaceAfterCursorGuard.resetForTest()
+        SpaceCursorShift.end()
         IncognitoState.passwordField = false
     }
 
-    @After fun reset() { IncognitoState.passwordField = false; SpaceAfterCursorGuard.resetForTest() }
+    @After fun reset() { IncognitoState.passwordField = false; SpaceCursorShift.end(); SpaceAfterCursorGuard.resetForTest() }
 
     private fun mount(schema: String = "rime_ice", floating: Boolean = false,
         enabled: Boolean = true, width: Float = 70f,
@@ -84,7 +85,9 @@ class CursorMagnifierRenderTest {
             cursorMagnifier = com.kingzcheung.xime.ui.keyboard.CursorMagnifierCallbacks(
                 readCursorMagnifierText = reader,
                 readCursorMagnifierAnchor = { if (missingAnchor) null else internalCursorMagnifierAnchor(editor, caret) },
-                onCursorMagnifierTracking = { _, active -> tracking += active }))
+                onCursorMagnifierTracking = { _, active -> tracking += active },
+                isInputViewVisible = { inputViewVisible.value },
+                inputViewEpoch = { inputViewEpoch.longValue }))
         vm = spy(KeyboardViewModel(app))
         val t9 = mock<T9InputController> {
             on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE
@@ -114,8 +117,7 @@ class CursorMagnifierRenderTest {
                             candidateState = androidx.compose.runtime.remember { mutableStateOf(
                                 if (preedit == null) com.kingzcheung.xime.service.CandidateState() else
                                     com.kingzcheung.xime.service.CandidateState(inputText = preedit.text,
-                                        preeditText = preedit.text, isComposing = true)) },
-                            inputViewVisible = inputViewVisible.value, inputViewEpoch = inputViewEpoch.longValue)
+                                        preeditText = preedit.text, isComposing = true)) })
                     }
                 }
             }

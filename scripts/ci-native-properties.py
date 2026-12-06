@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -24,16 +25,29 @@ def pinned_commit(path: Path, expected: str) -> str:
     return actual
 
 
+def script_pin(script: Path, var: str) -> str:
+    matches = re.findall(rf"^{re.escape(var)}=([0-9a-f]{{40}})\s*$", script.read_text(encoding="utf-8"), re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError(f"Expected exactly one {var} pin in {script.relative_to(ROOT)}")
+    return matches[0]
+
+
 def main() -> None:
     work = ROOT / ".codex-artifacts/ci-native"
     azookey = work / "azookey"
     translate = work / "translate"
+    azookey_commit = script_pin(ROOT / "tools/azookey/build-android.sh", "COMMIT")
+    dict_azookey_commit = script_pin(ROOT / "tools/azookey/build-dictionary.sh", "COMMIT")
+    if azookey_commit != dict_azookey_commit:
+        raise ValueError(f"Mismatched azooKey COMMIT pins: {azookey_commit} vs {dict_azookey_commit}")
+    dictionary_commit = script_pin(ROOT / "tools/azookey/build-dictionary.sh", "DICTIONARY_COMMIT")
+    slimt_commit = script_pin(ROOT / "tools/offline_translate/build-android.sh", "COMMIT")
     revisions = {
-        "azookey": pinned_commit(azookey / "akkc-lite", "25a6346bf76931c1cf2214015b808875ea82f4bf"),
+        "azookey": pinned_commit(azookey / "akkc-lite", azookey_commit),
         "dictionary": pinned_commit(
             azookey / "akkc-lite/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_dictionary_storage",
-            "4d418525b090cf49c219819d05a7e3cc2a4346eb"),
-        "slimt": pinned_commit(translate / "slimt", "fdc0f98706b193bf17cb419f2fe08bf1d9913607"),
+            dictionary_commit),
+        "slimt": pinned_commit(translate / "slimt", slimt_commit),
     }
     libraries = {
         "azookey": azookey / "out/arm64-v8a/libCyAzooKey.so",
