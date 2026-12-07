@@ -66,3 +66,9 @@
     *** KeyboardSchemePreparingLayer*(...);
     *** KeyboardDeployOverlay*(...);
 }
+
+# 1.16.8 正式包：尺寸面板的 Compose lambda 用到 257 个寄存器，R8 把 $changed 的 v256 截成 v0，
+# 使 ART 在键盘弹出时拒绝加载整个类。沿用上面的局部规则，禁止内联和参数改写。
+-keepclassmembers,allowobfuscation,allowshrinking class com.kingzcheung.xime.ui.keyboard.KeyboardResizeOverlayKt {
+    *** KeyboardResizeOverlay*(...);
+}
