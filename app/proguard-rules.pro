@@ -72,6 +72,7 @@
 # 整个 KeyboardResizeOverlayKt 类加载不了（上一个能用的包是 245）。钉住 lambda 本身没用，所以把透明度那一行拆成
 # ResizeOpacityRow，钉住它不让 R8 内联回去。
 -keepclassmembers,allowobfuscation,allowshrinking class com.kingzcheung.xime.ui.keyboard.KeyboardResizeOverlayKt {
+    *** KeyboardResizeOverlay*(...);
     *** ResizeOpacityRow*(...);
     *** ResizeActionButtonsRow*(...);
 }
