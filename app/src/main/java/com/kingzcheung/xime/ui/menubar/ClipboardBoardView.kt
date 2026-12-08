@@ -120,8 +120,12 @@ internal fun ConnectedClipboardBoard(
     // 常用语、图片、表单返回和搜索都有明确的打开位置，不能被上次普通浏览覆盖。
     val normalBoard = liveQuery == null && boardQuery.isBlank() && !initialImages && !incognito
     val pendingCopy by manager.pendingBoardCopy.collectAsState()
-    val resume = remember(manager) {
-        manager.boardPosition?.takeIf { normalBoard && returnTab == null && clipboardTabs(groups).any { tab -> tab.key == it.tabKey } }
+    val defaultTabKey = remember(prefs, groups) {
+        resolveClipboardDefaultTabKey(prefs.getString(CLIPBOARD_DEFAULT_TAB_KEY, null), groups)
+    }
+    val resume = remember(manager, defaultTabKey) {
+        if (defaultTabKey != null) null
+        else manager.boardPosition?.takeIf { normalBoard && returnTab == null && clipboardTabs(groups).any { tab -> tab.key == it.tabKey } }
     }
     DisposableEffect(manager) {
         if (resume != null) manager.restoreHistoryWindow(resume.historySize)
@@ -213,11 +217,11 @@ internal fun ConnectedClipboardBoard(
             closeAfterPaste = value
             prefs.edit().putBoolean(CLIPBOARD_CLOSE_AFTER_PASTE_KEY, value).apply()
         },
-        groups = groups, initialTabKey = returnTab,
+        groups = groups, initialTabKey = returnTab ?: defaultTabKey.takeIf { normalBoard },
         initialPosition = resume,
         newCopyAt = pendingCopy.takeIf { normalBoard && returnTab == null },
         onCopyLocated = manager::acknowledgeBoardCopy,
-        onRememberPosition = if (normalBoard) manager::rememberBoardPosition else null,
+        onRememberPosition = if (normalBoard && defaultTabKey == null) manager::rememberBoardPosition else null,
         // Source changes must not reuse grid animation state from the text-only board.
         galleryPhotosEnabled = galleryPhotosEnabled,
         onAssignGroup = groupStore::assign,

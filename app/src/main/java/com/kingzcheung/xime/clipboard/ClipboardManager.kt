@@ -422,6 +422,10 @@ class ClipboardManager private constructor(private val context: Context) {
         boardPosition = position
     }
 
+    internal fun clearBoardPosition() {
+        boardPosition = null
+    }
+
     /** 关闭时仍释放旧页，重新打开时只读到上次浏览过的范围。 */
     internal fun restoreHistoryWindow(size: Int) {
         historyWindow.value = maxOf(HISTORY_PAGE, minOf(size, _unpinnedCount.value))
