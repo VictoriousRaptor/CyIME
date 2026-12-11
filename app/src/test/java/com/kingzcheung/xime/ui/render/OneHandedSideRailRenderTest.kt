@@ -225,4 +225,66 @@ class OneHandedSideRailRenderTest {
         assertEquals(411, cardWidth)
         rule.onAllNodesWithTag("one-handed-side-rail").assertCountEquals(0)
     }
+
+    @Test fun zeroWidthFirstFrameDoesNotCrashAndRecoversCleanlyOnRealWidth() {
+        val palette = resolveKeyboardPalette("pure_black", true)
+        var hostWidth by mutableIntStateOf(0)
+        var hostHeight by mutableIntStateOf(0)
+        var floating by androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalKeyboardPalette provides palette) {
+                    Box(
+                        modifier = Modifier
+                            .width(hostWidth.dp)
+                            .height(hostHeight.dp)
+                            .background(Color(0xFF141824))
+                            .testTag("zero-width-root"),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        FloatingKeyboardContainer(
+                            isFloatingMode = floating,
+                            scaleFactor = 1f,
+                            offsetX = 0,
+                            offsetY = 0,
+                            contentHeightDp = 290,
+                            backgroundColor = palette.background,
+                            onDrag = { _, _ -> },
+                            onDragEnd = {},
+                            fixedWidthDp = 335,
+                            fixedOffsetX = 38,
+                            resolvedWidthDp = 335,
+                            sidesFilled = false,
+                            onOneHandedSwitchSide = {},
+                            onOneHandedExpand = {},
+                            onOneHandedResize = {},
+                        ) {
+                            Box(Modifier.fillMaxSize()) { Text("CyIME") }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        // 0dp 首帧不得触发 Dp.coerceIn(1.dp, 0.dp) 崩溃，也不应误出单手侧栏
+        rule.onAllNodesWithTag("one-handed-side-rail").assertCountEquals(0)
+
+        // 随后系统窗口完成真实测量（411x290dp），立刻对齐并显示单手侧栏
+        hostWidth = 411
+        hostHeight = 290
+        rule.waitForIdle()
+        rule.onNodeWithTag("one-handed-switch-side").assertExists()
+
+        // 悬浮与固定在 0 尺寸及正常尺寸间反复切换均不崩溃
+        floating = true
+        hostWidth = 0
+        hostHeight = 0
+        rule.waitForIdle()
+        floating = false
+        rule.waitForIdle()
+        hostWidth = 411
+        hostHeight = 290
+        rule.waitForIdle()
+        rule.onNodeWithTag("fixed-keyboard-card").assertExists()
+    }
 }
