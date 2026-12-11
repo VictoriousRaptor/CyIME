@@ -50,7 +50,11 @@ class SettingsSearchTest {
     }
 
     @Test fun bottomRowEditorIsReachableWithPreviousSettingNames() {
-        for (query in listOf("空格两侧的标点", "空格两侧标点", "地球键", "中英切换键", "语言切换")) {
+        val queries = listOf(
+            "空格两侧的标点", "空格两侧标点", "地球键", "中英切换键", "语言切换",
+            "Punctuation beside space", "Comma key left of space", "Period key right of space",
+        )
+        for (query in queries) {
             assertTrue(query, searchSettings(query).any { it.target == SettingsRoutes.QwertyBottomRow })
         }
     }
@@ -118,8 +122,10 @@ class SettingsSearchTest {
     /** 「时长与距离」默认收起：里面每一项搜到都要能让它自动展开（用户 10-31）。 */
     @Test fun foldedTimingItemsExpandOnSearch() {
         val folded = SettingsSearchIndex.filter { it.section == "时长与距离" }.map { it.title }
-        assertEquals(6, folded.size)
-        assertTrue("没登记自动展开：${folded - TIMING_SEARCH_KEYS}", TIMING_SEARCH_KEYS.containsAll(folded))
+        assertEquals(TIMING_SEARCH_KEYS - "时长与距离", folded.toSet())
+        assertTrue(searchSettings("上下滑输入符号的距离").any {
+            it.title == "角标与动作滑动距离" && it.section == "键盘滑动"
+        })
     }
 
     /** 滑行（英文、中文、九键和两个选项）11-09 合到「键盘布局 › 滑行输入」一页，搜「滑行输入」先出这一页，各项都在同一页。 */
