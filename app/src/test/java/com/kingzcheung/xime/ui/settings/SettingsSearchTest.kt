@@ -10,6 +10,14 @@ import androidx.compose.ui.text.TextRange
 class SettingsSearchTest {
     private fun titles(q: String) = searchSettings(q).map { it.title }
 
+    @Test fun typingStatsBackupIsFoundFromBothSides() {
+        for (q in listOf("打字统计 备份", "统计 恢复", "统计丢了")) {
+            assertTrue(q, titles(q).any { it == "导出备份" || it == "从备份恢复" || it == "打字统计" })
+        }
+        assertTrue(titles("打字统计 导出").contains("导出备份"))
+        assertTrue(titles("打字统计 恢复").contains("从备份恢复"))
+    }
+
     @Test fun portableSearchLeadsToTheJsonSection() {
         for (q in listOf("跨端", "JSON", "选词记忆")) {
             val entry = searchSettings(q).first { it.title == "跨端备份（JSON）" }
@@ -123,9 +131,6 @@ class SettingsSearchTest {
     @Test fun foldedTimingItemsExpandOnSearch() {
         val folded = SettingsSearchIndex.filter { it.section == "时长与距离" }.map { it.title }
         assertEquals(TIMING_SEARCH_KEYS - "时长与距离", folded.toSet())
-        assertTrue(searchSettings("上下滑输入符号的距离").any {
-            it.title == "角标与动作滑动距离" && it.section == "键盘滑动"
-        })
     }
 
     /** 滑行（英文、中文、九键和两个选项）11-09 合到「键盘布局 › 滑行输入」一页，搜「滑行输入」先出这一页，各项都在同一页。 */

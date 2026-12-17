@@ -31,6 +31,8 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     CURSOR_ANCHOR_LINES(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "读可见行边界和文字字号"),
     TEXT_BOUNDS_INFO(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "按光标位置读实际视觉行的文字范围"),
     VIEW_GLOBAL_MATRIX(Build.VERSION_CODES.Q, "输入法内部编辑器的屏幕变换矩阵"),
+    STYLUS_HANDWRITING(Build.VERSION_CODES.TIRAMISU, "输入框上直接用笔写（系统手写接口；系统默认开是 Android 14 起）"),
+    EDITOR_TOOL_TYPE(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "知道输入框是用笔还是手指点开的（用笔点自动进手写）"),
 
     // —— 外观 ——
     WINDOW_BLUR(Build.VERSION_CODES.S, "跨窗口模糊（玻璃背景）"),
@@ -66,6 +68,7 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     INSTALL_SOURCE(Build.VERSION_CODES.R, "读安装来源（F-Droid 装的不在应用里更新）"),
     CURRENT_INPUT_METHOD(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "默认输入法设置读不到时问系统当前输入法"),
     FOREGROUND_SERVICE_TYPE(Build.VERSION_CODES.Q, "前台服务声明类型（首次准备词库的 dataSync 服务）"),
+    FOREGROUND_SERVICE_MICROPHONE(Build.VERSION_CODES.R, "前台服务声明麦克风类型（录音转文字锁屏继续录音）"),
     PROCESS_EXIT_REASONS(Build.VERSION_CODES.R, "读上次进程为什么结束（被划掉、被清理、崩溃），写进日志"),
 
     // —— 调试测量（只在调试工具里用） ——
@@ -165,6 +168,10 @@ object AndroidPlatform {
     val textBoundsInfo: Boolean = has(PlatformFeature.TEXT_BOUNDS_INFO)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val viewGlobalMatrix: Boolean = has(PlatformFeature.VIEW_GLOBAL_MATRIX)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+    val stylusHandwriting: Boolean = has(PlatformFeature.STYLUS_HANDWRITING)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    val editorToolType: Boolean = has(PlatformFeature.EDITOR_TOOL_TYPE)
 
     // —— 外观 ——
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
@@ -223,6 +230,8 @@ object AndroidPlatform {
     val currentInputMethod: Boolean = has(PlatformFeature.CURRENT_INPUT_METHOD)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val foregroundServiceType: Boolean = has(PlatformFeature.FOREGROUND_SERVICE_TYPE)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
+    val foregroundServiceMicrophone: Boolean = has(PlatformFeature.FOREGROUND_SERVICE_MICROPHONE)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
     val processExitReasons: Boolean = has(PlatformFeature.PROCESS_EXIT_REASONS)
 

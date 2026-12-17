@@ -47,7 +47,6 @@ class PerformanceScaleRenderTest {
         KeyboardThemes.initFromConfig(context)
         SettingsPreferences.setSttEnabled(context, true)
         SettingsPreferences.setSttWholeSentence(context, true)
-        SettingsPreferences.setSttWholeFinalizer(context, SpeechModelCatalog.XASR)
         val models = AsrModelManager(context)
         models.setModel(SpeechModelCatalog.SENSEVOICE_AUTO, InputLanguage.CHINESE)
         models.setModel(SpeechModelCatalog.PARAFORMER, InputLanguage.ENGLISH)

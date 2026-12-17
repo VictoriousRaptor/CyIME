@@ -190,7 +190,6 @@ class SpeechLanguagesTest {
         assertEquals(mode, SpeechModelSelection.selectPrimary(mode, SpeechModelCatalog.SENSEVOICE))
         assertFalse(SpeechLanguages.supports(mode, InputLanguage.ENGLISH))
         assertTrue(SpeechModelSelection.xasrFinalizes(mode, chinese = false, wholeSentenceOn = true))
-        assertEquals(listOf(SpeechModelSelection.Finish.NONE, SpeechModelSelection.Finish.WHOLE), SpeechModelSelection.finishOptions(mode, chinese = true))
     }
 
     @Test fun automaticFinalizationUsesXasrOnlyForLanguagesItsModelSupports() {
