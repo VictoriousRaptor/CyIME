@@ -18,6 +18,7 @@ class AsrModelManager(private val context: Context) {
 
     companion object {
         private const val KEY_CHOICE = "choice_"
+        private const val KEY_AUTO_LANGUAGE_ZH = "auto_language_zh"
         internal const val QWEN_ON = "qwen3"
         internal const val QWEN_OFF = "off"
 
@@ -325,11 +326,23 @@ class AsrModelManager(private val context: Context) {
     fun captionRefinerDir(languageId: String): File? =
         if (refinesWith("qwen3", SpeechScenario.CAPTION, SpeechPlanner.spoken(languageId))) qwen3Dir() else null
 
+    /** 中文语音是否开启自动识别语言（粤语）：开启时听写优先走 [SpeechModelCatalog.SENSEVOICE_AUTO]。 */
+    fun isAutoLanguageRecognition(): Boolean {
+        if (preferences.getBoolean(KEY_AUTO_LANGUAGE_ZH, false)) return true
+        if (preferences.contains(KEY_AUTO_LANGUAGE_ZH)) return false
+        return preferences.getString("selected_model_${InputLanguage.CHINESE.id}", null) == SpeechModelCatalog.SENSEVOICE_AUTO
+    }
+
+    fun setAutoLanguageRecognition(enabled: Boolean) {
+        preferences.edit().putBoolean(KEY_AUTO_LANGUAGE_ZH, enabled).apply()
+    }
+
     /**
      * [plannedDictation] 落到现有的模型组合上：流式首遍 + SenseVoice（逐处融合）、或只用 SenseVoice。日语：表里选的
      * 日语 Zipformer（原版 / 轻量），只下了 SenseVoice 就用它；日语 Zipformer 之后再过整句模型的组合这版没有，只用初稿。
      */
     fun plannedMode(language: InputLanguage): String? {
+        if (language == InputLanguage.CHINESE && isAutoLanguageRecognition()) return SpeechModelCatalog.SENSEVOICE_AUTO
         manualDictation(language)?.let { id -> manualMode(id)?.takeIf { SpeechLanguages.supports(it, language) }?.let { return it } }
         val plan = plannedDictation(language) ?: return null
         val sense = runCatching { selection(SpeechModelCatalog.SENSEVOICE).ready }.getOrDefault(false)

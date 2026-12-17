@@ -37,6 +37,7 @@ internal fun OfflineModelCard() {
     var plans by remember { mutableStateOf(emptyMap<InputLanguage, com.kingzcheung.xime.speech.SpeechPlan?>()) }
     var refineReady by remember { mutableStateOf(false) }
     var captionsRefined by remember { mutableStateOf(false) }
+    var autoLanguage by remember { mutableStateOf(manager.isAutoLanguageRecognition()) }
     // 手动指定（他 12-14 22:47：「我现在根本不知道哪个场景用哪个模型好，我必须自己试过 测试过才知道结果」）：
     // 每个场景默认「自动」，也可以指定一个组合来试；每一项后面小字写表里的实测数（错字率、速度）。
     var choiceVersion by remember { mutableStateOf(0) }
@@ -84,14 +85,31 @@ internal fun OfflineModelCard() {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         shownLanguages.forEach { language ->
             SettingsSection(title = "${language.displayName}语音") {
+                val autoChinese = language == InputLanguage.CHINESE && autoLanguage
                 Column(Modifier.fillMaxWidth().testTag("speech-language:${language.id}").padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("现在怎么认", style = MaterialTheme.typography.bodyLarge)
-                    Text(speechPlanSummary(language, plans[language], ready),
+                    Text(speechPlanSummary(language, plans[language], ready, autoChinese),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (language == InputLanguage.CHINESE) {
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Row(Modifier.fillMaxWidth().settingsSearchAnchor("自动识别语言（粤语）").testTag("speech-auto-language")
+                        .toggleable(value = autoLanguage, role = Role.Switch,
+                            onValueChange = { autoLanguage = it; manager.setAutoLanguageRecognition(it) })
+                        .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("自动识别语言（粤语）", style = MaterialTheme.typography.bodyLarge)
+                            Text("开启后可输入粤语，停顿后出字；关闭时按普通话识别",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = autoLanguage, onCheckedChange = null, colors = settingsSwitchColors())
+                    }
+                }
                 val rows = choiceRows[language].orEmpty()
-                if (rows.isNotEmpty()) {
+                if (rows.isNotEmpty() && !autoChinese) {
                     val picked = manual[language]
                     val auto = autoPlans[language]
                     ChoiceRadio("自动（按实测）",
@@ -179,7 +197,16 @@ internal fun speechPacks(language: InputLanguage): List<String> = when (language
 }
 
 /** 现在怎么认，用说话的人看得懂的话，不写模型名。 */
-internal fun speechPlanSummary(language: InputLanguage, plan: com.kingzcheung.xime.speech.SpeechPlan?, ready: Set<String>): String {
+internal fun speechPlanSummary(
+    language: InputLanguage,
+    plan: com.kingzcheung.xime.speech.SpeechPlan?,
+    ready: Set<String>,
+    autoLanguage: Boolean = false,
+): String {
+    if (language == InputLanguage.CHINESE && autoLanguage) {
+        return if (SpeechModelCatalog.SENSEVOICE in ready) "自动识别语言（粤语/普通话），停顿后出字"
+        else "自动识别语言（粤语/普通话），需先下载「${speechPackName(SpeechModelCatalog.SENSEVOICE)}」语音包"
+    }
     if (plan != null) {
         // 日语 Zipformer 是整句模型，说话时反复重认出预览，停顿后才定稿。
         val live = if (plan.draft == null) "停顿后出字" else if (language == InputLanguage.JAPANESE) "说话中先出预览，停顿后定稿" else "边说边出字"
