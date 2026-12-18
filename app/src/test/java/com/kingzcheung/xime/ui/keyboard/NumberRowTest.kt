@@ -81,14 +81,14 @@ class NumberRowTest {
                   password: Boolean = true, honeycomb: () -> Boolean = { false }) =
             numberRowShown(prefs, layout, isAsciiMode = false, passwordNumberRowField = password, isHoneycomb = honeycomb)
 
-        val auto = KeyboardInputPreferences(numberRow = false, passwordAutoNumberRow = true)
+        val auto = KeyboardInputPreferences(numberRow = false, layoutOptions = KeyboardLayoutOptions(passwordAutoNumberRow = true))
         assertTrue(shown(auto))
-        assertFalse(shown(auto.copy(passwordAutoNumberRow = false)))
+        assertFalse(shown(auto.copy(layoutOptions = auto.layoutOptions.copy(passwordAutoNumberRow = false))))
         assertFalse(shown(auto, password = false) { error("普通输入框无需查询蜂窝布局") })
         assertFalse(shown(auto, LayoutKind.MERGED))
         assertFalse(shown(auto, LayoutKind.ZHUYIN))
         assertFalse(shown(auto) { true })
-        assertTrue(shown(auto.copy(numberRow = true, passwordAutoNumberRow = false)) {
+        assertTrue(shown(auto.copy(numberRow = true, layoutOptions = auto.layoutOptions.copy(passwordAutoNumberRow = false))) {
             error("全局开启数字行时无需查询蜂窝布局")
         })
     }

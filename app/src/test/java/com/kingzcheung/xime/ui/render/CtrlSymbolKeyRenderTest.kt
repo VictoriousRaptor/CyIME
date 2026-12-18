@@ -22,6 +22,7 @@ import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutOptions
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardExplicitWidth
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
@@ -67,7 +68,7 @@ class CtrlSymbolKeyRenderTest {
             val palette = resolveKeyboardPalette(theme, dark)
             val config = FrostedGlassConfig.defaults(dark, enabled = glass)
             CompositionLocalProvider(LocalKeyboardExplicitWidth provides true,
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(frostedGlass = config, symbolKeyHoldSeconds = 2f)) {
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(frostedGlass = config, layoutOptions = KeyboardLayoutOptions(symbolKeyHoldSeconds = 2f))) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(width.dp, height.dp).testTag("layout-body")
                         .keyboardBackground(KeyboardThemes.getRenderingScheme(theme).keyboardBackground, dark,

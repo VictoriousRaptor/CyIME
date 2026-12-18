@@ -173,7 +173,7 @@ class T9MergeZeroEnterTest {
 
     /** 大回车照旧是 Ctrl+回车的目标：从 !@# 拖到回车上松手发送。 */
     @Test fun mergedEnterStillTakesCtrlEnter() {
-        show(KeyboardInputPreferences(t9MergeZeroIntoEnter = true, symbolKeyHoldSeconds = 1f))
+        show(KeyboardInputPreferences(t9MergeZeroIntoEnter = true, layoutOptions = KeyboardLayoutOptions(symbolKeyHoldSeconds = 1f)))
         val symbol = bounds("mode-slot-1")
         val enter = bounds("t9-enter-key").center
         rule.onNodeWithTag("mode-slot-1", true).performTouchInput {

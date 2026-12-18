@@ -74,9 +74,12 @@ class CursorMagnifierRenderTest {
         wrapEditor: Boolean = false, editorWidth: Int = 300,
         reader: suspend () -> CursorMagnifierText? = { reads++; CursorMagnifierText.from(text, caret) }) {
         val app = rule.activity.application
-        KeyboardInputPreferences.read(app).copy(cursorGesture = gesture, bottomLiftCursor = bottomLift,
+        KeyboardInputPreferences.read(app).let { previous -> previous.copy(cursorGesture = gesture, bottomLiftCursor = bottomLift,
             spaceHold = SpaceHoldAction.CURSOR, cursorHoldSeconds = 0.2f, cursorStepDp = 10f,
-            cursorMagnifierEnabled = enabled, cursorMagnifierWidthDp = width).save(app)
+            cursorFeedback = previous.cursorFeedback.copy(
+                cursorMagnifierEnabled = enabled,
+                cursorMagnifierWidthDp = width,
+            )) }.save(app)
         KeysConfigHelper.setActiveKeyboardSchema(schema)
         callbacks = KeyboardCallbacks(onKeyPress = { key, _ -> keys += key }, onCandidateSelect = {},
             preeditEdit = com.kingzcheung.xime.ui.keyboard.PreeditEditCallbacks(
@@ -326,13 +329,13 @@ class CursorMagnifierRenderTest {
         rule.onNodeWithTag("cursor-magnifier").assertWidthIsEqualTo(50.dp)
         shot("width-50")
         rule.runOnIdle {
-            KeyboardInputPreferences.read(rule.activity).copy(cursorMagnifierWidthDp = 480f).save(rule.activity)
+            KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(cursorFeedback = previous.cursorFeedback.copy(cursorMagnifierWidthDp = 480f)) }.save(rule.activity)
         }
         rule.mainClock.advanceTimeBy(160)
         popupLocation()
         rule.onNodeWithTag("cursor-magnifier").assertWidthIsEqualTo(200.dp)
         shot("width-200")
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(cursorMagnifierEnabled = false).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(cursorFeedback = previous.cursorFeedback.copy(cursorMagnifierEnabled = false)) }.save(rule.activity) }
         rule.mainClock.advanceTimeBy(160)
         rule.onNodeWithTag("cursor-magnifier").assertDoesNotExist()
         val stopped = reads
@@ -341,7 +344,7 @@ class CursorMagnifierRenderTest {
             assertEquals(stopped, reads)
             assertEquals(listOf(true, false), tracking)
             assertEquals(200f, KeyboardInputPreferences.read(rule.activity).cursorMagnifierWidthDp, 0f)
-            KeyboardInputPreferences.read(rule.activity).copy(cursorMagnifierEnabled = true).save(rule.activity)
+            KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(cursorFeedback = previous.cursorFeedback.copy(cursorMagnifierEnabled = true)) }.save(rule.activity)
         }
         rule.mainClock.advanceTimeBy(160)
         popupLocation()

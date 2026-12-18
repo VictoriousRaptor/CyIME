@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.compose.material.icons.twotone.Gesture
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,7 +72,7 @@ private val LayoutInputCategory.icon: androidx.compose.ui.graphics.vector.ImageV
     get() = when (this) {
         LayoutInputCategory.Qwerty -> Icons.TwoTone.Keyboard
         LayoutInputCategory.Nine -> Icons.TwoTone.Dialpad
-        LayoutInputCategory.Glide -> com.kingzcheung.xime.keyboard.GlideTypingIcon
+        LayoutInputCategory.Glide -> Icons.TwoTone.Gesture
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -161,7 +162,7 @@ private fun LayoutDisplayPage(
                     SettingsToggleItem(SymbolsAndNumbersIcon, "合并符号和数字键",
                         "主键盘用 ?123 打开上次返回前的页面，首次打开符号页。",
                         checked = input.symbolKeyCycle, onCheckedChange = {
-                            input.copy(symbolKeyCycle = it).save(context)
+                            input.copy(layoutOptions = input.layoutOptions.copy(symbolKeyCycle = it)).save(context)
                         })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     var punctuationCandidate by remember {
@@ -208,11 +209,11 @@ private fun LayoutDisplayPage(
                 SettingsSection(title = "其他布局底栏", content = {
                     SettingsToggleItem(Icons.TwoTone.Language, "其他布局语言键放左侧",
                         "26 键请在「26 键底栏」调整。其他布局将语言键放到数字键或合并按钮右侧。",
-                        checked = input.languageKeyOnLeft, onCheckedChange = { input.copy(languageKeyOnLeft = it).save(context) })
+                        checked = input.languageKeyOnLeft, onCheckedChange = { input.copy(layoutOptions = input.layoutOptions.copy(languageKeyOnLeft = it)).save(context) })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsToggleItem(Icons.TwoTone.SpaceBar, "123 和 !@# 对调",
                         "26 键请在「26 键底栏」调整。其他布局主键盘 123 在左、!@# 在右。",
-                        checked = input.swapModeKeys, onCheckedChange = { input.copy(swapModeKeys = it).save(context) })
+                        checked = input.swapModeKeys, onCheckedChange = { input.copy(layoutOptions = input.layoutOptions.copy(swapModeKeys = it)).save(context) })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsToggleItem(Icons.TwoTone.SpaceBar, "其他字母布局逗号键",
                         "14 键等其他字母布局在空格左侧显示逗号；关闭后空格加宽。26 键单独设置。",
@@ -942,16 +943,14 @@ private fun LayoutDisplayPage(
             }
 
             if (page == "key_tips") item { KeyTipsSettings() }
-            if (page == "gestures") item { KeySlideModeSection() }
-            // 角标怎么输入 12-04 放进了「自定义按键」，这里只剩一行指路；12-14 用户：只想换触发方式、不改键的人找不到 → 放回来。
-            // 和「自定义按键 › 怎么输入」是同一个组件、同一份设置，哪边改另一边都跟着变。改每个键出什么仍去「自定义按键」。
+            // 12-18 他批的结构：选键盘 → 键上手势 → 角标输入方式 → 所有键盘共用 → 试一下（KeyGestureSettingsSections）。
             if (page == "gestures") item {
-                InputExperienceSettings(setOf(InputExperiencePart.SYMBOLS), "角标与长按", trailing = {
+                KeyGestureSettingsSections(trailing = {
                     KeyEditorJumpRow("改每个键的符号和滑动动作", "哪个键出什么、26 键与九键滑动动作，在「$KEY_EDITOR_TITLE」里",
                         "gestures-key-editor-jump")
                 })
             }
-            // 英文长按弹出哪些分类（他 12-14）：紧跟「角标与长按」，长按弹不弹由上面三选一管，弹出什么在这里勾。
+            // 英文长按弹出哪些分类（他 12-14）：长按弹不弹由每个键盘的角标输入方式管，弹出什么在这里勾。
             if (page == "gestures") item { EnglishLongPressSettings() }
             if (page == "gestures") item { InputExperienceSettings(setOf(InputExperiencePart.DELETE), "删除键") }
             if (page == "gestures") item { InputExperienceSettings(setOf(InputExperiencePart.CURSOR), "光标与空格") }
@@ -1138,7 +1137,7 @@ internal fun KeyboardAppearanceSettings() {
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "空格、删除、重输键上不显示提示字",
+                                text = "删除、重输键和按住空格移光标时不写提示字",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1170,8 +1169,7 @@ internal fun KeyboardAppearanceSettings() {
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = if (keyPrefs.hideFunctionKeyHints) "「功能键不显示提示字」开着，空格平时本来就只有图标"
-                                    else "换布局时空格写出「中文26键」等，1 秒多后淡成空格图标；关掉一直显示",
+                                text = "换布局时空格写出「中文26键」等，1 秒多后淡成空格图标；关掉一直显示",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

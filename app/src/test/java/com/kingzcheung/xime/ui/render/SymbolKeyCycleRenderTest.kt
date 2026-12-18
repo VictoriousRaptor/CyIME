@@ -83,8 +83,11 @@ class SymbolKeyCycleRenderTest {
         handwriting: Boolean = false, width: Int = 400, split: Boolean = false, floating: Boolean = false, languageOnLeft: Boolean = false, languageMenu: Boolean = false,
         onGestureAction: ((GestureAction, String) -> Unit)? = null) {
         val app = rule.activity.application
-        KeyboardInputPreferences.read(app).copy(symbolKeyCycle = cycle, languageKeyOnLeft = languageOnLeft,
-            qwertyBottomRow = if (languageOnLeft) QwertyBottomRowConfig.parse("symbols,numbers,language,comma,space,period") else QwertyBottomRowConfig.Default).save(app)
+        KeyboardInputPreferences.read(app).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(
+                symbolKeyCycle = cycle,
+                languageKeyOnLeft = languageOnLeft,
+                qwertyBottomRow = if (languageOnLeft) QwertyBottomRowConfig.parse("symbols,numbers,language,comma,space,period") else QwertyBottomRowConfig.Default,
+            )) }.save(app)
         SettingsPreferences.setSplitKeyboardEnabled(app, split)
         KeysConfigHelper.setActiveKeyboardSchema(schema)
         callbacks = KeyboardCallbacks(onKeyPress = { key, _ -> pressed += key }, onCandidateSelect = {},
@@ -281,7 +284,7 @@ class SymbolKeyCycleRenderTest {
         tapMode()
         assertSymbolNavigation("中文")
         val symbolKeys = (1..2).map { bounds("mode-slot-$it") }
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = false).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(symbolKeyCycle = false)) }.save(rule.activity) }
         assertSymbolNavigation("中文")
         assertEquals(symbolKeys, (1..2).map { bounds("mode-slot-$it") })
         tapMode(2)
@@ -291,7 +294,7 @@ class SymbolKeyCycleRenderTest {
         val dot = bounds("number-dot-key")
         val enter = bounds("number-enter-key")
         save("numbers-separate")
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = true).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(symbolKeyCycle = true)) }.save(rule.activity) }
         assertNumberNavigation("中文")
         assertMergedNumberFooter()
         assertTrue(bounds("mode-slot-1").width < separateModeWidth)
@@ -302,7 +305,7 @@ class SymbolKeyCycleRenderTest {
         assertTrue(mergedEnter.width > enter.width)
         tapMode()
         singleKey()
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = false).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(symbolKeyCycle = false)) }.save(rule.activity) }
         assertKeyLabel("mode-slot-1", "!@#")
         assertKeyLabel("mode-slot-2", "123")
         save("disabled-two-keys")
@@ -310,7 +313,7 @@ class SymbolKeyCycleRenderTest {
 
     @Test fun secondaryPagesKeepReturnOnTheLeftWithTextModeKeysSwapped() {
         mount("pinyin_14jian")
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(swapModeKeys = true).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(swapModeKeys = true)) }.save(rule.activity) }
         singleKey()
         tapMode()
         assertSymbolNavigation("中文")
@@ -324,7 +327,7 @@ class SymbolKeyCycleRenderTest {
         assertSymbolNavigation("中文")
         tapMode()
         assertTrue(vm.page.value is KeyboardPage.Main)
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = false).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(symbolKeyCycle = false)) }.save(rule.activity) }
         assertTrue(bounds("mode-slot-2").right <= bounds("mode-slot-1").left + 1f)
         tapMode(2)
         assertNumberNavigation("中文")
@@ -455,11 +458,11 @@ class SymbolKeyCycleRenderTest {
         mount(cycle = false)
         val original = rule.onNodeWithTag("language-key-control").fetchSemanticsNode().boundsInRoot
         repeat(2) {
-            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(languageKeyOnLeft = true).save(rule.activity) }
+            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(languageKeyOnLeft = true)) }.save(rule.activity) }
             assertEquals(original, rule.onNodeWithTag("language-key-control").fetchSemanticsNode().boundsInRoot)
-            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(qwertyBottomRow = QwertyBottomRowConfig.parse("symbols,numbers,language,comma,space,period")).save(rule.activity) }
+            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(qwertyBottomRow = QwertyBottomRowConfig.parse("symbols,numbers,language,comma,space,period"))) }.save(rule.activity) }
             assertLanguageBesideModeKey()
-            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(languageKeyOnLeft = false, qwertyBottomRow = QwertyBottomRowConfig.Default).save(rule.activity) }
+            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(languageKeyOnLeft = false, qwertyBottomRow = QwertyBottomRowConfig.Default)) }.save(rule.activity) }
             assertEquals(original, rule.onNodeWithTag("language-key-control").fetchSemanticsNode().boundsInRoot)
         }
         save("language-default-restored")
@@ -484,9 +487,9 @@ class SymbolKeyCycleRenderTest {
     fun leftLanguagePreservesSplitGapAcrossBothModeStyles() {
         mount(width = 1000, split = true)
         for (cycle in listOf(true, false)) {
-            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = cycle, languageKeyOnLeft = false, qwertyBottomRow = QwertyBottomRowConfig.Default).save(rule.activity) }
+            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(symbolKeyCycle = cycle, languageKeyOnLeft = false, qwertyBottomRow = QwertyBottomRowConfig.Default)) }.save(rule.activity) }
             val original = rule.onNodeWithTag("split-keyboard-gap:3").fetchSemanticsNode().boundsInRoot
-            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(qwertyBottomRow = QwertyBottomRowConfig.parse("symbols,numbers,language,comma,space,period")).save(rule.activity) }
+            rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(qwertyBottomRow = QwertyBottomRowConfig.parse("symbols,numbers,language,comma,space,period"))) }.save(rule.activity) }
             val moved = rule.onNodeWithTag("split-keyboard-gap:3").fetchSemanticsNode().boundsInRoot
             assertEquals("Moving language must preserve the split gap", original.left, moved.left, 1f)
             assertEquals(original.right, moved.right, 1f)
@@ -519,7 +522,7 @@ class SymbolKeyCycleRenderTest {
     @Test @Config(qualifiers = "w720dp-h480dp-xhdpi")
     fun splitT9WithSymbolKeyCycleUsesOptionAAndShowsSymbolKey() {
         val app = rule.activity.application
-        val prefs = KeyboardInputPreferences.read(app).copy(symbolKeyCycle = true)
+        val prefs = KeyboardInputPreferences.read(app).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(symbolKeyCycle = true)) }
         val t9Callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {})
         val t9Ctrl = mock<T9InputController> {
             on { leftPanelState }.thenReturn(T9InputController.LeftPanelState.IDLE)

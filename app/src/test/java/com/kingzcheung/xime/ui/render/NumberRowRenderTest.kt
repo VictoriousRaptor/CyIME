@@ -30,6 +30,7 @@ import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutOptions
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.LocalKeyCornerRadius
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
@@ -94,7 +95,7 @@ class NumberRowRenderTest {
                 LocalKeyboardInputPreferences provides KeyboardInputPreferences(frostedGlass = glass,
                     numberRow = numberRow,
                     numberRowFullHeight = numberRowFullHeight,
-                    passwordAutoNumberRow = passwordAutoNumberRow,
+                    layoutOptions = KeyboardLayoutOptions(passwordAutoNumberRow = passwordAutoNumberRow),
                     splitKeyboardEnabled = layout == "26-split")) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(800.dp, 320.dp).testTag("number-row-canvas").background(Color(0xFF808080))) {

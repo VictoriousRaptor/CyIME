@@ -44,8 +44,8 @@ class QwertyBottomRowRenderTest {
     }
 
     private fun mount(order: String, dark: Boolean = false, width: Int = 400, split: Boolean = false) {
-        KeyboardInputPreferences.read(rule.activity).copy(qwertyBottomRow = QwertyBottomRowConfig.parse(order),
-            qwertyCommaKey = false, qwertyPeriodKey = false, languageKeyOnLeft = true).save(rule.activity)
+        KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(qwertyBottomRow = QwertyBottomRowConfig.parse(order), languageKeyOnLeft = true),
+            qwertyCommaKey = false, qwertyPeriodKey = false) }.save(rule.activity)
         SettingsPreferences.setSplitKeyboardEnabled(rule.activity, split)
         KeysConfigHelper.setActiveKeyboardSchema("rime_ice")
         val callbacks = KeyboardCallbacks(onKeyPress = { key, _ -> pressed += key }, onCandidateSelect = {})
@@ -95,14 +95,14 @@ class QwertyBottomRowRenderTest {
         rule.mainClock.advanceTimeBy(1_000)
         save("reordered-light")
         rule.runOnIdle {
-            KeyboardInputPreferences.read(rule.activity).copy(qwertyBottomRow =
-                QwertyBottomRowConfig.parse("comma,symbols,language,space,numbers,period")).save(rule.activity)
+            KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(qwertyBottomRow =
+                QwertyBottomRowConfig.parse("comma,symbols,language,space,numbers,period"))) }.save(rule.activity)
         }
         assertEquals(fill("language"), fill("numbers"))
         assertNotEquals(fill("language"), fill("comma"))
         save("language-middle")
         rule.runOnIdle {
-            KeyboardInputPreferences.read(rule.activity).copy(qwertyBottomRow = QwertyBottomRowConfig.Default).save(rule.activity)
+            KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(qwertyBottomRow = QwertyBottomRowConfig.Default)) }.save(rule.activity)
         }
         assertEquals(fill("symbols"), fill("numbers"))
         assertNotEquals(fill("symbols"), fill("comma"))
@@ -110,12 +110,12 @@ class QwertyBottomRowRenderTest {
 
     @Test fun fourVisibleKeysAreAllSpecialInDarkTheme() {
         mount("language,space,symbols,numbers", dark = true)
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = true).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(symbolKeyCycle = true)) }.save(rule.activity) }
         key("numbers").assertDoesNotExist()
         key("comma").assertDoesNotExist()
         for (id in listOf("space", "symbols", "enter")) assertEquals(fill("language"), fill(id))
         save("four-keys-dark")
-        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = false).save(rule.activity) }
+        rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(symbolKeyCycle = false)) }.save(rule.activity) }
         assertTrue(x("numbers") > x("symbols"))
     }
 
@@ -142,8 +142,10 @@ class QwertyBottomRowRenderTest {
     }
 
     @Test fun editorUsesDarkPositionColorsAndReflectsMergedMode() {
-        KeyboardInputPreferences.read(rule.activity).copy(symbolKeyCycle = true,
-            qwertyBottomRow = QwertyBottomRowConfig.parse("language,comma,space,symbols,numbers,period")).save(rule.activity)
+        KeyboardInputPreferences.read(rule.activity).let { previous -> previous.copy(layoutOptions = previous.layoutOptions.copy(
+                symbolKeyCycle = true,
+                qwertyBottomRow = QwertyBottomRowConfig.parse("language,comma,space,symbols,numbers,period"),
+            )) }.save(rule.activity)
         rule.setContent { XimeTheme(darkTheme = true, themeId = "soft_blue") {
             QwertyBottomRowSettingsScreen(onBack = {})
         } }
