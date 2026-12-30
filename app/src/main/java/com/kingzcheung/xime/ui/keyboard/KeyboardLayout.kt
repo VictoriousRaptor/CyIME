@@ -1493,10 +1493,14 @@ fun KeyboardLayout(
                         modifier: Modifier,
                         split: Boolean = false,
                         colors: KeyboardKeyColors = KeyboardKeyColors(keyBackgroundColor, keyTextColor),
-                        longPress: List<String>? = null,
-                        longPressCenter: List<String> = emptyList(),
-                        longPressFixed: Boolean = false,
-                    ) =
+                        rightSide: Boolean = false,
+                    ) {
+                        val customItems = if (rightSide) null else commaLongPress
+                        val menu = if (customItems == null) KeyLongPressCatalog.bottomPunctuationMenu(
+                            primary = key.primary, alternate = key.alternate,
+                            rightSide = rightSide, asciiMode = directEnglishPunct,
+                        ) else null
+                        val longPress = customItems ?: menu?.items
                         // 主副字符已按全角/半角写定并原样上屏；键面不能再转一次，否则角标与副字符的宽度相反。
                         CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
                         SwipeableKeyButton(
@@ -1524,8 +1528,8 @@ fun KeyboardLayout(
                                 else commitPunctuation(label)
                             },
                             longPressItems = longPress,
-                            longPressCenterItems = longPressCenter,
-                            longPressFixedOrder = longPressFixed,
+                            longPressCenterItems = menu?.centerItems.orEmpty(),
+                            longPressFixedOrder = menu != null,
                             longPressMenuFirst = longPress != null,
                             longPressTimeoutMillis = bottomPrefs.symbolLongPressMs.coerceAtLeast(MIN_SCALED_LONG_PRESS_MS),
                             shadowEnabled = shadowEnabled,
@@ -1533,6 +1537,7 @@ fun KeyboardLayout(
                             shadowShapeRadius = shadowShapeRadius,
                         )
                         }
+                    }
                     // 第四行（控制行）
                     Row(
                         modifier = Modifier
@@ -1729,8 +1734,8 @@ fun KeyboardLayout(
                                                     onCtrlShortcut = { letter -> onGestureAction(GestureAction.COMMAND,
                                                         com.kingzcheung.xime.keyboard.CtrlShortcuts.command(letter)) },
                                                 )
-                                                QwertyBottomKey.COMMA -> leftPunctuation?.let { PunctuationKey(it, "qwerty-punctuation-key", fill, leftSplit, colors, commaLongPress) }
-                                                QwertyBottomKey.PERIOD -> rightPunctuation?.let { PunctuationKey(it, "qwerty-period-key", fill, rightSplit, colors) }
+                                                QwertyBottomKey.COMMA -> leftPunctuation?.let { PunctuationKey(it, "qwerty-punctuation-key", fill, leftSplit, colors) }
+                                                QwertyBottomKey.PERIOD -> rightPunctuation?.let { PunctuationKey(it, "qwerty-period-key", fill, rightSplit, colors, rightSide = true) }
                                                 QwertyBottomKey.LANGUAGE -> LanguageKey(fill, colors)
                                                 QwertyBottomKey.ENTER -> EnterKey(fill, colors)
                                                 QwertyBottomKey.SPACE -> SpaceKey(
@@ -1776,25 +1781,7 @@ fun KeyboardLayout(
                             if (languageOnLeft) LanguageKey(Modifier.weight(bottom.language))
 
                             if (leftPunctuation != null) {
-                                if (commaLongPress != null) {
-                                    PunctuationKey(leftPunctuation, "qwerty-punctuation-key", Modifier.weight(bottom.punctuation), leftSplit, longPress = commaLongPress)
-                                } else {
-                                    val leftMenu = KeyLongPressCatalog.bottomPunctuationMenu(
-                                        primary = leftPunctuation.primary,
-                                        alternate = leftPunctuation.alternate,
-                                        rightSide = false,
-                                        asciiMode = directEnglishPunct,
-                                    )
-                                    PunctuationKey(
-                                        leftPunctuation,
-                                        "qwerty-punctuation-key",
-                                        Modifier.weight(bottom.punctuation),
-                                        leftSplit,
-                                        longPress = leftMenu.items,
-                                        longPressCenter = leftMenu.centerItems,
-                                        longPressFixed = true,
-                                    )
-                                }
+                                PunctuationKey(leftPunctuation, "qwerty-punctuation-key", Modifier.weight(bottom.punctuation), leftSplit)
                             }
                             else if (commaOnLeft) {
                             // 逗号 — 从配置读取 "'"
@@ -1941,21 +1928,8 @@ fun KeyboardLayout(
                                 backgroundColor = keyBackgroundColor.copy(alpha = 0.5f),
                                 modifier = Modifier.weight(bottom.punctuation)
                             ) else {
-                                val rightMenu = KeyLongPressCatalog.bottomPunctuationMenu(
-                                    primary = rightPunctuation.primary,
-                                    alternate = rightPunctuation.alternate,
-                                    rightSide = true,
-                                    asciiMode = directEnglishPunct,
-                                )
-                                PunctuationKey(
-                                    rightPunctuation,
-                                    "qwerty-period-key",
-                                    Modifier.weight(bottom.punctuation),
-                                    rightSplit,
-                                    longPress = rightMenu.items,
-                                    longPressCenter = rightMenu.centerItems,
-                                    longPressFixed = true,
-                                )
+                                PunctuationKey(rightPunctuation, "qwerty-period-key", Modifier.weight(bottom.punctuation),
+                                    rightSplit, rightSide = true)
                             }
                         }
 
