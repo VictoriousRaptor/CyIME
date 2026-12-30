@@ -1,12 +1,17 @@
 package com.kingzcheung.xime.ui.render
 
 import android.app.Application
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -19,7 +24,10 @@ import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.LetterSwipeBindings
 import com.kingzcheung.xime.settings.QwertySwipeSymbols
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
 import com.kingzcheung.xime.ui.settings.QwertySymbolEditor
+import com.kingzcheung.xime.ui.settings.SideSymbolEditor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -106,6 +114,42 @@ class SymbolEditorVariantsRenderTest {
                 "数字行 ${SettingsPreferences.isNumberRowEnabled(app)}，上角标 ${SettingsPreferences.isSwipeUpHintsEnabled(app)}，" +
                 "下角标 ${SettingsPreferences.isSwipeDownHintsEnabled(app)}。看了 $rounds 次，测试时钟 ${rule.mainClock.currentTime}。页面日志：${org.robolectric.shadows.ShadowLog.getLogsForTag("SymbolEditor").joinToString { it.msg + (it.throwable?.let { e -> " " + e.stackTraceToString().take(600) } ?: "") }.ifEmpty { "没有" }}。刷新器：${recomposers()}。后台线程：${workers()}。逐步重做：${probe(app)}", timeout)
         }
+    }
+
+    @Test fun numberAndHandwritingPreviewsShareOnePreferenceListener() {
+        val prefs = SettingsPreferences.getPrefsPublic(rule.activity)
+        val cycle = KeyboardInputPreferences.SYMBOL_KEY_CYCLE_KEY
+        prefs.edit().clear().commit()
+        var registrations = 0
+        val tracked = object : SharedPreferences by prefs {
+            override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+                registrations++
+                prefs.registerOnSharedPreferenceChangeListener(listener)
+            }
+        }
+        val context = object : ContextWrapper(rule.activity) {
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                super.getSharedPreferences(name, mode).let { if (it === prefs) tracked else it }
+        }
+        val page = mutableStateOf(SideSymbolTarget.NUMBER)
+        rule.setContent {
+            CompositionLocalProvider(LocalContext provides context) {
+                MaterialTheme {
+                    Surface(Modifier.requiredSize(400.dp, 1300.dp).testTag("settings-root")) { SideSymbolEditor(page.value) }
+                }
+            }
+        }
+        rule.onNodeWithText(",").assertDoesNotExist()
+        rule.runOnIdle { prefs.edit().putBoolean(cycle, true).commit() }
+        rule.onNodeWithText(",").assertIsDisplayed()
+        assertEquals(1, registrations)
+        shot("symbol-editor-number-cycle")
+        rule.runOnIdle { page.value = SideSymbolTarget.HANDWRITING }
+        rule.onAllNodesWithText("?123").assertCountEquals(2)
+        shot("symbol-editor-handwriting-cycle")
+        rule.runOnIdle { prefs.edit().putBoolean(cycle, false).commit() }
+        rule.onAllNodesWithText("?123").assertCountEquals(0)
+        assertEquals(1, registrations)
     }
 
     @Test fun switchesPickTheLayoutAndEditsStayInIt() {

@@ -172,14 +172,14 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
             }
             SideSymbolTarget.NUMBER -> {
                 SketchCaption(page.where)
-                NumberSketch(items(page).size) { index, modifier -> cell(page, index, modifier) }
+                NumberSketch(items(page).size, prefs) { index, modifier -> cell(page, index, modifier) }
             }
             SideSymbolTarget.HANDWRITING -> {
                 SketchCaption("手写键盘：右侧删除键下面三格")
-                HandwritingSketch { index, modifier -> cell(SideSymbolTarget.HANDWRITING, index, modifier) }
+                HandwritingSketch(prefs) { index, modifier -> cell(SideSymbolTarget.HANDWRITING, index, modifier) }
                 Spacer(Modifier.height(8.dp))
                 SketchCaption("全屏手写：底部删除键左边一排")
-                ExpandedHandwritingSketch { index, modifier -> cell(SideSymbolTarget.HANDWRITING_ROW, index, modifier) }
+                ExpandedHandwritingSketch(prefs) { index, modifier -> cell(SideSymbolTarget.HANDWRITING_ROW, index, modifier) }
             }
             SideSymbolTarget.COMMON -> {
                 SketchCaption(page.where + "，后面浅色的是自带的常用符号")
@@ -373,8 +373,7 @@ private fun NineGridSketch(
 
 /** 数字键盘：左栏占上面三排，底下一整排；比例同 [NineGridFrame]。 */
 @Composable
-private fun NumberSketch(count: Int, cell: @Composable (Int, Modifier) -> Unit) {
-    val prefs = rememberKeyboardInputPreferences()
+private fun NumberSketch(count: Int, prefs: KeyboardInputPreferences, cell: @Composable (Int, Modifier) -> Unit) {
     val merged = prefs.symbolKeyCycle
     val text = LocalTextModeLabel.current
     val digitRows = numberPadRows(prefs.numberPadTop789)
@@ -414,9 +413,8 @@ private fun HandwritingPad(label: String, modifier: Modifier) {
 }
 
 @Composable
-private fun HandwritingBottomRow(expanded: Boolean, height: Dp) {
+private fun HandwritingBottomRow(prefs: KeyboardInputPreferences, expanded: Boolean, height: Dp) {
     Row(Modifier.fillMaxWidth().height(height)) {
-        val prefs = rememberKeyboardInputPreferences()
         HandwritingFrame.bottomKeys(expanded, prefs.symbolKeyCycle, prefs.languageKeyOnLeft).forEach { (action, weight) ->
             FixedKey(if (action == "symbol" && prefs.symbolKeyCycle) modeSlotTarget(KeyboardInputPage.TEXT, 1, LocalTextModeLabel.current, true).label else sketchLabel(action), Modifier.weight(weight).fillMaxHeight())
         }
@@ -425,7 +423,7 @@ private fun HandwritingBottomRow(expanded: Boolean, height: Dp) {
 
 /** 手写键盘：画板右边一列是删除 + 三格，底下一排；比例同 [HandwritingFrame]。 */
 @Composable
-private fun HandwritingSketch(cell: @Composable (Int, Modifier) -> Unit) {
+private fun HandwritingSketch(prefs: KeyboardInputPreferences, cell: @Composable (Int, Modifier) -> Unit) {
     // 整块分五排高：底排一排，右列删除 + 三格各一排。
     val total = SketchRow * 5
     BoxWithConstraints(Modifier.fillMaxWidth().height(total).testTag("side-symbol-sketch:handwriting")) {
@@ -439,14 +437,14 @@ private fun HandwritingSketch(cell: @Composable (Int, Modifier) -> Unit) {
                     repeat(SideSymbolTarget.HANDWRITING.slots ?: 0) { cell(it, Modifier.fillMaxWidth().weight(1f)) }
                 }
             }
-            HandwritingBottomRow(expanded = false, height = footer)
+            HandwritingBottomRow(prefs, expanded = false, height = footer)
         }
     }
 }
 
 /** 全屏手写：画板铺满，底部是候选栏、展开栏六格 + 删除、底排；比例同 [HandwritingFrame]。 */
 @Composable
-private fun ExpandedHandwritingSketch(cell: @Composable (Int, Modifier) -> Unit) {
+private fun ExpandedHandwritingSketch(prefs: KeyboardInputPreferences, cell: @Composable (Int, Modifier) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("side-symbol-sketch:handwriting_row")) {
         val sideWidth = maxWidth * HandwritingFrame.sideKeyFraction
         Column(Modifier.fillMaxWidth()) {
@@ -456,7 +454,7 @@ private fun ExpandedHandwritingSketch(cell: @Composable (Int, Modifier) -> Unit)
                 repeat(SideSymbolTarget.HANDWRITING_ROW.slots ?: 0) { cell(it, Modifier.weight(1f).fillMaxHeight()) }
                 FixedKey(sketchLabel("delete"), Modifier.width(sideWidth).fillMaxHeight())
             }
-            HandwritingBottomRow(expanded = true, height = SketchRow)
+            HandwritingBottomRow(prefs, expanded = true, height = SketchRow)
         }
     }
 }
