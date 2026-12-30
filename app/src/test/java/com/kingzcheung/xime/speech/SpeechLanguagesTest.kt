@@ -271,6 +271,9 @@ class SpeechLanguagesTest {
         // Explicitly disabling overrides legacy value and restores manual/normal planning.
         manager.setAutoLanguageRecognition(false)
         assertFalse(manager.isAutoLanguageRecognition())
+        assertNull(manager.plannedMode(InputLanguage.CHINESE))
+        assertEquals(SpeechModelCatalog.SENSEVOICE, manager.getSelectedModelId(InputLanguage.CHINESE))
+        assertEquals(SpeechModelCatalog.SENSEVOICE_AUTO, strings["selected_model_zh"])
         manager.setManualDictation(InputLanguage.CHINESE, "paraformer:sensevoice")
         assertEquals(SpeechModelCatalog.TWO_PASS, manager.plannedMode(InputLanguage.CHINESE))
         assertEquals(SpeechModelCatalog.TWO_PASS, manager.getSelectedModelId(InputLanguage.CHINESE))

@@ -372,6 +372,8 @@ class AsrModelManager(private val context: Context) {
         }
         plannedMode(language)?.let { return it }
         preferences.getString("selected_model_${language.id}", null)?.let { stored ->
+            // 开启自动识别时 plannedMode 已返回，旧配置不能覆盖显式关闭。
+            if (language == InputLanguage.CHINESE && stored == SpeechModelCatalog.SENSEVOICE_AUTO) return SpeechModelCatalog.SENSEVOICE
             val mode = SpeechModelSelection.withoutRetiredCorrector(stored)
             if (mode != stored) {
                 preferences.edit().putString("selected_model_${language.id}", mode).apply()
