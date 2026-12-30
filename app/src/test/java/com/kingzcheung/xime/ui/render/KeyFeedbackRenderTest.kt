@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "w410dp-h700dp-xhdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "w410dp-h1100dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KeyFeedbackRenderTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
@@ -57,7 +57,7 @@ class KeyFeedbackRenderTest {
                 }
             }
         }
-        val key = rule.onNodeWithText("A", useUnmergedTree = true)
+        val key = rule.onNodeWithText("Q", useUnmergedTree = true)
         fun frame(name: String): Bitmap {
             rule.waitForIdle()
             val rect = key.fetchSemanticsNode().boundsInWindow
