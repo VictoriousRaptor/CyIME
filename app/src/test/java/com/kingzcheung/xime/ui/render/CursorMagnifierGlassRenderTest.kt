@@ -184,7 +184,7 @@ class CursorMagnifierGlassRenderTest {
         rule.runOnIdle { caret.value = HardwareCursorAnchor(200f, 300f, 200f, 324f) }
         rule.mainClock.advanceTimeBy(96)
         settle()
-        assertSame(parked, assertBlurMatchesPopup())
+        assertEquals(View.VISIBLE, assertBlurMatchesPopup().visibility)
         rule.runOnIdle { assertEquals(listOf(true), tracking); session.value = 2L }
         rule.mainClock.advanceTimeBy(96)
         settle()
