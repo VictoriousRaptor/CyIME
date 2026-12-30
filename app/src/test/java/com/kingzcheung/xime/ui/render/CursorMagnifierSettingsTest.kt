@@ -54,7 +54,7 @@ class CursorMagnifierSettingsTest {
                 }
             }
         }
-        val target = SettingsSearchIndex.single { it.title == "键盘面板滑动光标" }.target
+        val target = SettingsSearchIndex.single { it.title == "左右滑移动光标" }.target
         for (title in listOf("光标放大镜", "放大镜宽度")) {
             val entry = SettingsSearchIndex.single { it.title == title }
             assertEquals(target, entry.target)

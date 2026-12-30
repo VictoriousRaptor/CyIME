@@ -256,7 +256,7 @@ class CursorMagnifierRenderTest {
     @Test fun disabledMagnifierDoesNotReadOrTrackAndCursorMovementStillWorks() {
         mount(enabled = false)
         hold()
-        rule.onNodeWithTag("space-cursor-hint").assertExists()
+        rule.onNodeWithTag("cursor-control-overlay").assertIsDisplayed()
         rule.onNodeWithTag("cursor-magnifier").assertDoesNotExist()
         rule.onNodeWithTag("space-key").performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(28f, 0f)) }
         rule.mainClock.advanceTimeBy(160)
@@ -477,7 +477,7 @@ class CursorMagnifierRenderTest {
         missingAnchor = true
         mount()
         hold()
-        rule.onNodeWithTag("space-cursor-hint").assertExists()
+        rule.onNodeWithTag("cursor-control-overlay").assertIsDisplayed()
         rule.onNodeWithTag("cursor-magnifier").assertDoesNotExist()
         rule.onNodeWithTag("space-key").performTouchInput { up() }
     }
@@ -574,7 +574,7 @@ class CursorMagnifierRenderTest {
         IncognitoState.passwordField = true
         mount()
         hold()
-        rule.onNodeWithTag("space-cursor-hint").assertExists()
+        rule.onNodeWithTag("cursor-control-overlay").assertIsDisplayed()
         rule.onNodeWithTag("cursor-magnifier").assertDoesNotExist()
         rule.runOnIdle { assertEquals(0, reads) }
         rule.onNodeWithTag("space-key").performTouchInput { up() }

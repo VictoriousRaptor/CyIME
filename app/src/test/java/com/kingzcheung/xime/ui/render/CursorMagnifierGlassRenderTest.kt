@@ -174,16 +174,17 @@ class CursorMagnifierGlassRenderTest {
         assertTrue(blurViews().isEmpty())
         rule.runOnIdle { glass = glass.copy(enabled = true); FrostedGlassPreferences.save(rule.activity, glass, true) }
         settle()
-        assertBlurMatchesPopup()
+        val parked = assertBlurMatchesPopup()
         rule.runOnIdle { caret.value = null }
         rule.mainClock.advanceTimeBy(96)
         settle()
-        assertTrue(blurViews().isEmpty())
+        assertSame(parked, blurViews().single())
+        assertEquals(View.GONE, parked.visibility)
         rule.onNodeWithTag("cursor-magnifier").assertDoesNotExist()
         rule.runOnIdle { caret.value = HardwareCursorAnchor(200f, 300f, 200f, 324f) }
         rule.mainClock.advanceTimeBy(96)
         settle()
-        assertBlurMatchesPopup()
+        assertSame(parked, assertBlurMatchesPopup())
         rule.runOnIdle { assertEquals(listOf(true), tracking); session.value = 2L }
         rule.mainClock.advanceTimeBy(96)
         settle()
