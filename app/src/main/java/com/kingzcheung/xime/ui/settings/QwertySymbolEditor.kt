@@ -185,10 +185,10 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         scope.launch {
             runCatching { withContext(Dispatchers.IO) {
                 if (board) {
-                    LetterSwipeBindings.saveMerged(context, FOURTEEN, nextSwipes, FourteenKeySymbols.keys)
+                    nextSwipes?.let { LetterSwipeBindings.saveMerged(context, FOURTEEN, it, FourteenKeySymbols.keys) }
                     FourteenKeySymbols.save(context, snapshot)
                 } else if (custom != null) {
-                    LetterSwipeBindings.saveMerged(context, custom.id, nextSwipes, CustomLayoutSymbols.keys(custom))
+                    nextSwipes?.let { LetterSwipeBindings.saveMerged(context, custom.id, it, CustomLayoutSymbols.keys(custom)) }
                     CustomLayoutSymbols.save(context, custom, snapshot)
                 } else QwertySwipeSymbols.save(context, en, snapshot, nextSwipes, kind, nextFollows.takeUnless { en })
             } }
