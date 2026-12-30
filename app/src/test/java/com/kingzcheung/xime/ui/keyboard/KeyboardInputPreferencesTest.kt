@@ -278,7 +278,7 @@ class KeyboardInputPreferencesTest {
         KeyboardInputPreferences.read(context).let { it.copy(candidateOutput = it.candidateOutput.copy(greekLetters = false)) }.save(context)
         assertEquals(false, values[KeyboardInputPreferences.GREEK_LETTERS_KEY])
         assertEquals(false, KeyboardInputPreferences.read(context).greekLetters)
-        KeyboardInputPreferences.read(context).copy(greekLetters = true).save(context)
+        KeyboardInputPreferences.read(context).let { it.copy(candidateOutput = it.candidateOutput.copy(greekLetters = true)) }.save(context)
         assertEquals(true, KeyboardInputPreferences.read(context).greekLetters)
     }
 

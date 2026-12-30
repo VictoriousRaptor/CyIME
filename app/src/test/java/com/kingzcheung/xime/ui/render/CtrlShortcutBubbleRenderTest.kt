@@ -39,6 +39,7 @@ import com.kingzcheung.xime.ui.keyboard.CTRL_FACE_FADE_MS
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutOptions
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardExplicitWidth
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.T9KeyboardLayout
@@ -150,7 +151,7 @@ class CtrlShortcutBubbleRenderTest {
                 LocalKeyboardExplicitWidth provides true,
                 LocalKeyboardPalette provides palette,
                 LocalKeyboardInputPreferences provides KeyboardInputPreferences(
-                    symbolKeyHoldSeconds = 1f,
+                    layoutOptions = KeyboardLayoutOptions(symbolKeyHoldSeconds = 1f),
                     keyHighlightEnabled = false,
                     showPressBubble = false,
                 ),
@@ -282,7 +283,9 @@ class CtrlShortcutBubbleRenderTest {
             CompositionLocalProvider(
                 LocalKeyboardExplicitWidth provides true,
                 LocalKeyboardPalette provides palette,
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(symbolKeyHoldSeconds = 1f),
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(
+                    layoutOptions = KeyboardLayoutOptions(symbolKeyHoldSeconds = 1f),
+                ),
             ) {
                 MaterialTheme {
                     Column(Modifier.requiredSize(412.dp, 420.dp).background(Color(0xFF111318))) {
