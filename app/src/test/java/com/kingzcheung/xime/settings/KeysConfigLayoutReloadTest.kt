@@ -68,6 +68,10 @@ class KeysConfigLayoutReloadTest {
 
         KeysConfigHelper.loadConfig(context)
 
+        // 已加载的配置没有声明绑定时，内置方案也应使用字母布局。
+        for (id in listOf("t9_pinyin", "wanxiang_t9", "stroke", "handwriting")) {
+            assertEquals(id, LayoutKind.ALPHABETIC, InputProfiles.current(id).layout.kind)
+        }
         assertEquals(
             listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", ";"),
             KeysConfigHelper.getKeyRows(false)[1],
