@@ -15,6 +15,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -41,7 +43,8 @@ class EnterSendGuideRenderTest {
         val context = rule.activity
         assertFalse(SettingsPreferences.isEnterSendsEnabled(context))
         rule.setContent { XimeTheme { LayoutDisplaySettingsContent(onBack = {}) } }
-        rule.onNodeWithText("回车发送").performScrollTo().assertIsDisplayed()
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("回车发送"))
+        rule.onNodeWithText("回车发送").assertIsDisplayed()
         // 未启用输入法时底部有悬浮按钮，把开关滚到中间再点。
         rule.onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) {
             it(0f, with(rule.density) { 240.dp.toPx() })

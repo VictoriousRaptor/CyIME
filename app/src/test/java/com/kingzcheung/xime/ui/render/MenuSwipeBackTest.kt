@@ -65,8 +65,10 @@ class MenuSwipeBackTest {
         rule.onRoot().performTouchInput { edgeSwipe() }
         rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
         shot("settings-returned")
+        // 首页标题会随列表折叠，用首页的搜索框确认没有再次返回。
         rule.onRoot().performTouchInput { edgeSwipe() }
-        rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
+        rule.onNodeWithTag("settings-search").assertIsDisplayed()
+        rule.onNodeWithText("启用按键音").assertDoesNotExist()
     }
 
     @Test fun slidersOwnTheirHorizontalDragAndAnInitiallyVerticalGestureCannotBecomeBack() {
