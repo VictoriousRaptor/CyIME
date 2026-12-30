@@ -74,7 +74,8 @@ class ScreenDigitAfterLettersTest {
     /** 只有数字行带 numberRow：键盘上数字行单走 onNumberRowText，字母键的上滑、下滑、长按照旧走 onCommitText。 */
     @Test fun `only the number row is wired as number row`() {
         val layout = File("src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardLayout.kt").readText()
-        assertTrue(layout.contains("onInput = { text -> (onNumberRowText ?: onKeyPress)(text) }"))
+        val row = layout.substringAfter("NumberKeyRow(").substringBefore("onKeyPressDown =")
+        assertTrue(row.substringAfter("onInput = { text ->", "").contains("(onNumberRowText ?: onKeyPress)(text)"))
         assertEquals("数字行只有一处", 1, Regex("""onNumberRowText \?: """).findAll(layout).count())
         val callbacks = File("src/main/java/com/kingzcheung/xime/service/ImeKeyboardCallbacks.kt").readText()
         assertTrue(callbacks.contains("onCommitText = { text -> commitKeyText(service, text, numberRow = false) }"))
