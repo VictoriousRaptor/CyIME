@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
-import com.kingzcheung.xime.speech.AsrModelManager
 import com.kingzcheung.xime.util.FileLogger
 import com.kingzcheung.xime.settings.InputLanguage
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +24,6 @@ class AsrInferenceClient(
     private val onResidencyChanged: (() -> Unit)? = null,
 ) {
     private val context = context.applicationContext
-    // :asr 是独立进程，启动和驻留查询都从客户端传入当前偏好。
-    private val models = AsrModelManager(this.context)
 
     companion object {
         private const val TAG = "AsrInferenceClient"
@@ -176,7 +173,7 @@ class AsrInferenceClient(
             session = active
             val remote = requireService()
             val ready = if (language == null) remote.startAsr(modelId, active.callback)
-            else remote.startAsrForLanguage(modelId, language.id, models.detectCantonese, active.callback)
+            else remote.startAsrForLanguage(modelId, language.id, active.callback)
             if (callbackGeneration.get() != token) {
                 remote.cancelAsr(active.callback.asBinder())
                 false
@@ -301,7 +298,7 @@ class AsrInferenceClient(
      */
     fun isDictationResident(modelId: String, language: InputLanguage, wholeSentence: Boolean, finalizerId: String): Boolean {
         val connected = service ?: return false
-        return try { connected.isDictationResident(modelId, language.id, wholeSentence, finalizerId, models.detectCantonese) } catch (_: Exception) { false }
+        return try { connected.isDictationResident(modelId, language.id, wholeSentence, finalizerId) } catch (_: Exception) { false }
     }
 
     /** 同步“保存语音调优录音”设置；服务端只在开启时写入应用自己的目录。 */

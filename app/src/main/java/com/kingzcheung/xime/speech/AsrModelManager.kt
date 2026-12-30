@@ -135,7 +135,8 @@ class AsrModelManager(private val context: Context) {
         if (firstId != null) return Selection(mode,
             getAsrModels().first { it.id == firstId }, dir(firstId), dir(SpeechModelCatalog.SENSEVOICE), languageId)
         val info = getAsrModels().firstOrNull { it.id == mode } ?: error("不支持的语音模型：$mode")
-        return if (info.modelType == "sensevoice") Selection(mode, null, null, dir(mode), languageId)
+        return if (info.modelType == "sensevoice") Selection(mode, null, null, dir(mode), languageId,
+            detectCantonese = language == InputLanguage.CHINESE && detectCantonese)
         else Selection(mode, info, dir(mode), null, languageId)
     }
 
@@ -193,9 +194,11 @@ class AsrModelManager(private val context: Context) {
         error(SpeechStartProblems.modelMissing(language.displayName))
     }
 
+    // 设置页和 :asr 进程共享开关，避免各自缓存 SharedPreferences。
+    private val cantoneseFlag get() = File(context.filesDir, "sensevoice-cantonese")
     var detectCantonese: Boolean
-        get() = preferences.getBoolean("auto_language_zh", false)
-        set(value) { preferences.edit().putBoolean("auto_language_zh", value).apply() }
+        get() = cantoneseFlag.exists()
+        set(value) { if (value) cantoneseFlag.createNewFile() else cantoneseFlag.delete() }
 
     private val preferences get() = context.getSharedPreferences("asr_model", Context.MODE_PRIVATE)
 

@@ -8,7 +8,6 @@ import android.os.Looper
 import android.os.SystemClock
 import com.kingzcheung.xime.speech.AsrMemoryPressure
 import com.kingzcheung.xime.speech.AsrModelManager
-import com.kingzcheung.xime.speech.SpeechModelCatalog
 import com.kingzcheung.xime.speech.LocalSpeechSession
 import com.kingzcheung.xime.speech.CaptionDictationArbiter
 import com.kingzcheung.xime.speech.ResidentSpeechSessionOwner
@@ -158,26 +157,26 @@ class AsrInferenceService : Service() {
 
     private val binder = object : IInferenceAsrService.Stub() {
         override fun startAsr(modelId: String, callback: IInferenceAsrCallback): Boolean =
-            startSession(modelId, null, false, callback)
-        override fun startAsrForLanguage(modelId: String, languageId: String, detectCantonese: Boolean, callback: IInferenceAsrCallback): Boolean {
+            startSession(modelId, null, callback)
+        override fun startAsrForLanguage(modelId: String, languageId: String, callback: IInferenceAsrCallback): Boolean {
             val language = InputLanguage.fromId(languageId)
             if (language == null || language == InputLanguage.UNSPECIFIED) {
                 callback.onError("当前方案未标注可用的语音语言")
                 return false
             }
-            return startSession(modelId, language, detectCantonese, callback)
+            return startSession(modelId, language, callback)
         }
-        private fun startSession(modelId: String, language: InputLanguage?, detectCantonese: Boolean, callback: IInferenceAsrCallback): Boolean {
+        private fun startSession(modelId: String, language: InputLanguage?, callback: IInferenceAsrCallback): Boolean {
             com.kingzcheung.xime.speech.TranscribeArbiter.setKeyboardBusy(true)
             arbiter.dictationStarting()?.let { yielded ->
                 captionGeneration.incrementAndGet()
                 sessions.cancel(yielded.asBinder())
                 try { yielded.onHold(true) } catch (_: Exception) { }
             }
-            try { return startDictation(modelId, language, detectCantonese, callback) }
+            try { return startDictation(modelId, language, callback) }
             finally { arbiter.dictationStartDone(); resumeHeldCaption() }
         }
-        private fun startDictation(modelId: String, language: InputLanguage?, detectCantonese: Boolean, callback: IInferenceAsrCallback): Boolean {
+        private fun startDictation(modelId: String, language: InputLanguage?, callback: IInferenceAsrCallback): Boolean {
             cancelIdleRelease()
             val token = generation.incrementAndGet()
             val startedAt = SystemClock.elapsedRealtime()
@@ -186,7 +185,7 @@ class AsrInferenceService : Service() {
             recorders.remove(callback.asBinder())?.close("replaced", "")
             return try {
                 val manager = AsrModelManager(this@AsrInferenceService)
-                val (selection, wholeSentence) = dictationSelection(manager, modelId, language, wholeSentenceFinal, wholeSentenceFinalizer, detectCantonese)
+                val (selection, wholeSentence) = dictationSelection(manager, modelId, language, wholeSentenceFinal, wholeSentenceFinalizer)
                 val recorder = if (saveTuningAudio) SpeechTuningRecorder(
                     java.io.File(getExternalFilesDir(null) ?: filesDir, "speech_tuning"), mapOf(
                         "mode" to selection.mode, "language" to (language?.id ?: ""),
@@ -314,12 +313,12 @@ class AsrInferenceService : Service() {
             cancelIdleRelease()
             if (sessions.isIdle) scheduleRelease()
         }
-        override fun isDictationResident(modelId: String, languageId: String, wholeSentence: Boolean, finalizerId: String?, detectCantonese: Boolean): Boolean {
+        override fun isDictationResident(modelId: String, languageId: String, wholeSentence: Boolean, finalizerId: String?): Boolean {
             val resident = sessions.residentKey ?: return false
             val language = InputLanguage.fromId(languageId)?.takeUnless { it == InputLanguage.UNSPECIFIED } ?: return false
             return try {
                 val manager = AsrModelManager(this@AsrInferenceService)
-                dictationSelection(manager, modelId, language, wholeSentence, SpeechModelSelection.wholeFinalizer(finalizerId), detectCantonese).first.key == resident
+                dictationSelection(manager, modelId, language, wholeSentence, SpeechModelSelection.wholeFinalizer(finalizerId)).first.key == resident
             } catch (_: Exception) { false }
         }
         override fun setResidencyCallback(callback: IAsrResidencyCallback?) {
@@ -519,11 +518,9 @@ internal fun startSelection(manager: AsrModelManager, modelId: String, language:
  * 两边算出的 key 才对得上。第二项是这次是否整句定稿。
  */
 internal fun dictationSelection(
-    manager: AsrModelManager, modelId: String, language: InputLanguage?, wholeSentenceOn: Boolean, finalizer: String, detectCantonese: Boolean,
+    manager: AsrModelManager, modelId: String, language: InputLanguage?, wholeSentenceOn: Boolean, finalizer: String,
 ): Pair<AsrModelManager.Selection, Boolean> {
-    val base = startSelection(manager, modelId, language)
-    val chosen = if (detectCantonese && language == InputLanguage.CHINESE && modelId == SpeechModelCatalog.SENSEVOICE)
-        base.copy(detectCantonese = true) else base
+    val chosen = startSelection(manager, modelId, language)
     // 整句定稿只用于中文（规则见 SpeechModelSelection.wholeSentenceApplies，设置页同一条）：
     // 语音页选了 X-ASR 且已下载时用它定稿（代替 SenseVoice），否则用 SenseVoice。
     val wholeSentence = wholeSentenceOn &&

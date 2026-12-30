@@ -184,8 +184,11 @@ class SpeechLanguagesTest {
             val dir = File(files.root, "models/$id").apply { mkdirs() }
             manager.getAsrModels().single { it.id == id }.files.forEach { File(dir, it).writeText("fixture") }
         }
-        fun select(enabled: Boolean, mode: String = SpeechModelCatalog.SENSEVOICE, lang: InputLanguage = InputLanguage.CHINESE) =
-            dictationSelection(manager, mode, lang, true, SpeechModelCatalog.SENSEVOICE, enabled)
+        val service = AsrModelManager(context)
+        fun select(enabled: Boolean, mode: String = SpeechModelCatalog.SENSEVOICE, lang: InputLanguage = InputLanguage.CHINESE): Pair<AsrModelManager.Selection, Boolean> {
+            manager.detectCantonese = enabled
+            return dictationSelection(service, mode, lang, true, SpeechModelCatalog.SENSEVOICE)
+        }
         val normal = select(false)
         val automatic = select(true)
         assertTrue(normal.second)
@@ -196,6 +199,8 @@ class SpeechLanguagesTest {
         assertNotEquals(normal.first.key, automatic.first.key)
         assertEquals(select(false, SpeechModelCatalog.TWO_PASS), select(true, SpeechModelCatalog.TWO_PASS))
         assertEquals(select(false, lang = InputLanguage.KOREAN), select(true, lang = InputLanguage.KOREAN))
+        assertEquals("zh", service.selection(SpeechModelCatalog.SENSEVOICE, null).senseVoiceLanguage)
+        assertEquals(normal, select(false))
     }
 
     @Test fun incompatibleExplicitSelectionIsRejectedBeforeFileAccess() {
