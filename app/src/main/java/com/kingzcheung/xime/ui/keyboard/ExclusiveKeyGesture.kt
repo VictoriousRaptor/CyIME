@@ -65,6 +65,7 @@ internal data class KeyGestureActions(
     val onLongPress: (() -> Unit)? = null,
     val onLongPressSelect: ((String) -> Unit)? = null,
     val onLongPressFeedback: () -> Unit = {},
+    val onLongPressSelectionChange: () -> Unit = {},
     val longPressTimeoutMillis: Long? = null,
     /** 有长按列表、没给 [longPressTimeoutMillis] 时按多久弹出；字母键按「长按时长」滑条换算后传进来（12-07）。 */
     val bubbleTimeoutMillis: Long = LETTER_BUBBLE_LONG_PRESS_MS,
@@ -387,10 +388,14 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                             longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor))
                     }
                 } else if (longPressed && items.isNotEmpty()) {
-                    selectedIndex = if (menuCellWidth > 0f)
+                    val nextIndex = if (menuCellWidth > 0f)
                         KeyboardKeyMetrics.longPressMenuStep(menuAnchor, change.position.x - menuAnchorX, menuCellWidth, items.size)
                     else menuCells?.let { KeyboardKeyMetrics.longPressMenuIndex(change.position.x, it, items.size) }
                         ?: longPressIndexByKeyWidth(dx, actions.keyWidth, items.size)
+                    if (change.pressed && selectedIndex >= 0 && nextIndex != selectedIndex) {
+                        actions.onLongPressSelectionChange()
+                    }
+                    selectedIndex = nextIndex
                     actions.onPreview(SwipeState(isPressed = true, isLongPress = true,
                         longPressItems = items, selectedLongPressIndex = selectedIndex,
                         longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor))

@@ -89,6 +89,8 @@ val LocalKeyVisualPadding = staticCompositionLocalOf {
  *  独立于 shadow.shape_radius，为统一配置化而设。 */
 val LocalKeyCornerRadius = staticCompositionLocalOf { 8.dp }
 
+internal val LocalLongPressSelectionHaptic = staticCompositionLocalOf<() -> Unit> { {} }
+
 /** 按键内容随按键实际高度放大；手机尺寸下保持原字号。 */
 internal fun adaptiveKeyContentScale(
     keyHeightDp: Float,
@@ -569,6 +571,7 @@ fun SwipeableKeyButton(
             with(density) { KeyboardKeyMetrics.LongPressMenuMargin.toPx() }, density.density)
         LongPressTextMenu(ordered, anchor, cells.cellWidth)
     }
+    val selectionHaptic = LocalLongPressSelectionHaptic.current
     val gestureActions = if (flick != null) KeyGestureActions(
         // 拂动：方向固定对应字母，不随角标方向反转；数字等改为长按。
         text = text,
@@ -600,6 +603,7 @@ fun SwipeableKeyButton(
         longPressTimeoutMillis = if (flickLongPressNow) inputPreferences.symbolLongPressMs
             else inputPreferences.scaledLongPressMs(T9_DIGIT_LONG_PRESS_MS),
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
+        onLongPressSelectionChange = selectionHaptic,
     ) else KeyGestureActions(
         text = text,
         onTap = tapOrCtrl,
@@ -650,6 +654,7 @@ fun SwipeableKeyButton(
         longPressTimeoutMillis = longPressTimeoutMillis,
         bubbleTimeoutMillis = inputPreferences.scaledLongPressMs(LETTER_BUBBLE_LONG_PRESS_MS),
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
+        onLongPressSelectionChange = selectionHaptic,
     ).let { rawActions ->
         // 九键拂动键自己定好了四个方向的字母和长按（上面那一段），不再套角标那一套：以前这里把向上拂出的字母也当角标清掉了。
         if (flick != null) return@let rawActions
