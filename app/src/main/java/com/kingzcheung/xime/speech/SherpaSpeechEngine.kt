@@ -51,7 +51,6 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
     override val minimumPauseMs get() = if (japanese) 1000 else super.minimumPauseMs
     override val hasRollingPreview get() = japanese
     override val lockedChinese get() = selection.recognitionLanguage == "zh"
-    override val checkXasrLanguagesAtStop get() = selection.mode == SpeechModelCatalog.SENSEVOICE_AUTO && selection.finalizerDir != null
     // Quiet speech validated by VAD must not be vetoed by a recent louder phrase's RMS.
     override val useEnergyPause get() = !japanese && !paraformer
     override val resetDetectorOnPause get() = paraformer
@@ -95,7 +94,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
             // With X-ASR finalizing whole sentences, SenseVoice loads only if something still asks for it.
             // Beside a streaming model it loads in the background (prepareRefinement), so the first words
             // do not wait for it: 2026-10-30, sherpa-onnx 1.13.8 on x86, SenseVoice int8 takes 1.2–2.2 s to load.
-            if (selection.secondDir != null && (selection.finalizerDir == null || checkXasrLanguagesAtStop)) {
+            if (selection.secondDir != null && selection.finalizerDir == null) {
                 if (japanese) punctuator = createSenseVoice(selection.secondDir)
                 else if (online == null) { if (ctcSenseVoice) ctc() else offline = createSenseVoice(selection.secondDir) }
             } else if (selection.finalizerDir != null && online == null && !japanese) {
@@ -266,12 +265,6 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
             "${(System.nanoTime() - loadingAt) / 1_000_000} ms")
     }
     override fun releaseRefinement(): Boolean {
-        if (checkXasrLanguagesAtStop) {
-            val loaded = finalizer ?: return false
-            loaded.release()
-            finalizer = null
-            return true
-        }
         if (japanese || selection.first == null || selection.secondDir == null) return false
         if (offline == null && finalizer == null && senseVoiceCtc == null) return false
         offline?.release(); offline = null
@@ -300,7 +293,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
     }
 
     private fun createXasr(dir: File): OfflineRecognizer {
-        val words = if (selection.recognitionLanguage == "zh" || checkXasrLanguagesAtStop) VoiceWords.forFiles(filesDir) else emptyList()
+        val words = if (selection.recognitionLanguage == "zh") VoiceWords.forFiles(filesDir) else emptyList()
         val vocab = if (words.isEmpty()) null else File(dir, "bpe.model").takeIf { it.isFile }?.let { BpeVocab.fileFor(it, noBackupDir) }
         xasrBpeEnabled = vocab != null
         xasrWordsRef = words
@@ -315,7 +308,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
     }
     private fun ctc(): SenseVoiceCtc = senseVoiceCtc ?: run {
         offline?.release(); offline = null
-        SenseVoiceCtc(checkNotNull(selection.secondDir), context = appContext, language = selection.recognitionLanguage)
+        SenseVoiceCtc(checkNotNull(selection.secondDir), context = appContext, language = selection.senseVoiceLanguage)
             .also { senseVoiceCtc = it }
     }
 
@@ -411,7 +404,7 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
     }
     private fun createSenseVoice(dir: File) = OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = OfflineModelConfig(
         senseVoice = OfflineSenseVoiceModelConfig(
-            model = requireFile(dir, "model.int8.onnx"), language = selection.recognitionLanguage, useInverseTextNormalization = true),
+            model = requireFile(dir, "model.int8.onnx"), language = selection.senseVoiceLanguage, useInverseTextNormalization = true),
         // Runs only at a pause/stop, beside the one streaming thread; two threads shorten the final wait.
         tokens = requireFile(dir, "tokens.txt"), numThreads = 2, provider = noSpinProvider,
     )))

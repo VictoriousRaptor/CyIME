@@ -48,7 +48,8 @@ class PerformanceScaleRenderTest {
         SettingsPreferences.setSttEnabled(context, true)
         SettingsPreferences.setSttWholeSentence(context, true)
         val models = AsrModelManager(context)
-        models.setModel(SpeechModelCatalog.SENSEVOICE_AUTO, InputLanguage.CHINESE)
+        models.detectCantonese = true
+        models.setModel(SpeechModelCatalog.SENSEVOICE, InputLanguage.CHINESE)
         models.setModel(SpeechModelCatalog.PARAFORMER, InputLanguage.ENGLISH)
         models.setModel(SpeechModelCatalog.ZIPFORMER_JA_INT8, InputLanguage.JAPANESE)
         val installed = mutableIntStateOf(0)

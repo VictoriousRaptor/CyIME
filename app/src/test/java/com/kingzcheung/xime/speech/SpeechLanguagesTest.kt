@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.speech
 
 import android.content.Context
+import com.kingzcheung.xime.service.dictationSelection
 import android.content.SharedPreferences
 import com.kingzcheung.xime.settings.InputLanguage
 import org.junit.Assert.*
@@ -175,28 +176,26 @@ class SpeechLanguagesTest {
         assertThrows(IllegalStateException::class.java) { manager.selectionForLanguage(InputLanguage.JAPANESE) }
     }
 
-    @Test fun automaticRecognitionSharesMandarinModelFilesButUsesLanguageDetection() {
+    @Test fun cantoneseOnlyChangesStandaloneChineseSenseVoiceInference() {
         val context = mock<Context>()
         whenever(context.filesDir).thenReturn(files.root)
         val manager = AsrModelManager(context)
-        val mode = SpeechModelCatalog.SENSEVOICE_AUTO
-        val automatic = manager.selection(mode, InputLanguage.CHINESE)
-        val mandarin = manager.selection(SpeechModelCatalog.SENSEVOICE, InputLanguage.CHINESE)
-        assertEquals(mandarin.secondDir, automatic.secondDir)
-        assertEquals("zh", mandarin.recognitionLanguage)
-        assertEquals("auto", automatic.recognitionLanguage)
-        assertNotEquals(mandarin.key, automatic.key)
-        assertNull(automatic.first)
-        assertEquals(mode, SpeechModelSelection.selectPrimary(mode, SpeechModelCatalog.SENSEVOICE))
-        assertFalse(SpeechLanguages.supports(mode, InputLanguage.ENGLISH))
-        assertTrue(SpeechModelSelection.xasrFinalizes(mode, chinese = false, wholeSentenceOn = true))
-    }
-
-    @Test fun automaticFinalizationUsesXasrOnlyForLanguagesItsModelSupports() {
-        for (language in listOf("zh", "<|zh|>", "en", "<|en|>"))
-            assertTrue(language, SpeechModelCatalog.xasrSupportsLanguage(language))
-        for (language in listOf("<|yue|>", "ja", "ko", "<|nospeech|>", ""))
-            assertFalse(language, SpeechModelCatalog.xasrSupportsLanguage(language))
+        for (id in listOf(SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.PARAFORMER)) {
+            val dir = File(files.root, "models/$id").apply { mkdirs() }
+            manager.getAsrModels().single { it.id == id }.files.forEach { File(dir, it).writeText("fixture") }
+        }
+        fun select(enabled: Boolean, mode: String = SpeechModelCatalog.SENSEVOICE, lang: InputLanguage = InputLanguage.CHINESE) =
+            dictationSelection(manager, mode, lang, true, SpeechModelCatalog.SENSEVOICE, enabled)
+        val normal = select(false)
+        val automatic = select(true)
+        assertTrue(normal.second)
+        assertEquals("zh", normal.first.senseVoiceLanguage)
+        assertEquals(normal.first.copy(detectCantonese = true) to true, automatic)
+        assertEquals("auto", automatic.first.senseVoiceLanguage)
+        assertEquals("en", normal.first.copy(recognitionLanguage = "en").senseVoiceLanguage)
+        assertNotEquals(normal.first.key, automatic.first.key)
+        assertEquals(select(false, SpeechModelCatalog.TWO_PASS), select(true, SpeechModelCatalog.TWO_PASS))
+        assertEquals(select(false, lang = InputLanguage.KOREAN), select(true, lang = InputLanguage.KOREAN))
     }
 
     @Test fun incompatibleExplicitSelectionIsRejectedBeforeFileAccess() {
@@ -223,78 +222,5 @@ class SpeechLanguagesTest {
         assertEquals(SpeechModelCatalog.SENSEVOICE,
             SpeechLanguages.select(InputLanguage.KOREAN, SpeechModelCatalog.PARAFORMER) { it == SpeechModelCatalog.SENSEVOICE })
         verify(prefs, never()).edit()
-    }
-
-    @Test fun autoLanguageRecognitionPrioritizesSenseVoiceAutoForChineseOnly() {
-        val context = mock<Context>()
-        val prefs = mock<SharedPreferences>()
-        val editor = mock<SharedPreferences.Editor>()
-        val strings = mutableMapOf<String, String>()
-        val booleans = mutableMapOf<String, Boolean>()
-        whenever(context.filesDir).thenReturn(files.root)
-        whenever(context.getSharedPreferences(any(), any())).thenReturn(prefs)
-        whenever(prefs.contains(any())).thenAnswer {
-            val key = it.getArgument<String>(0)
-            key in booleans || key in strings
-        }
-        whenever(prefs.getString(any(), anyOrNull())).thenAnswer {
-            strings[it.getArgument<String>(0)] ?: it.getArgument<String?>(1)
-        }
-        whenever(prefs.getBoolean(any(), any())).thenAnswer {
-            booleans[it.getArgument<String>(0)] ?: it.getArgument<Boolean>(1)
-        }
-        whenever(prefs.edit()).thenReturn(editor)
-        whenever(editor.putString(any(), anyOrNull())).thenAnswer {
-            val key = it.getArgument<String>(0)
-            val value = it.getArgument<String?>(1)
-            if (value == null) strings.remove(key) else strings[key] = value
-            editor
-        }
-        whenever(editor.putBoolean(any(), any())).thenAnswer {
-            booleans[it.getArgument<String>(0)] = it.getArgument(1)
-            editor
-        }
-        whenever(editor.remove(any())).thenAnswer {
-            val key = it.getArgument<String>(0)
-            strings.remove(key); booleans.remove(key); editor
-        }
-
-        val manager = AsrModelManager(context)
-        assertFalse(manager.isAutoLanguageRecognition())
-
-        // Legacy custom selection migrates automatically until explicitly turned off.
-        strings["selected_model_zh"] = SpeechModelCatalog.SENSEVOICE_AUTO
-        assertTrue(manager.isAutoLanguageRecognition())
-        assertEquals(SpeechModelCatalog.SENSEVOICE_AUTO, manager.plannedMode(InputLanguage.CHINESE))
-        assertEquals(SpeechModelCatalog.SENSEVOICE_AUTO, manager.getSelectedModelId(InputLanguage.CHINESE))
-
-        // Explicitly disabling overrides legacy value and restores manual/normal planning.
-        manager.setAutoLanguageRecognition(false)
-        assertFalse(manager.isAutoLanguageRecognition())
-        assertNull(manager.plannedMode(InputLanguage.CHINESE))
-        assertEquals(SpeechModelCatalog.SENSEVOICE, manager.getSelectedModelId(InputLanguage.CHINESE))
-        assertEquals(SpeechModelCatalog.SENSEVOICE_AUTO, strings["selected_model_zh"])
-        manager.setManualDictation(InputLanguage.CHINESE, "paraformer:sensevoice")
-        assertEquals(SpeechModelCatalog.TWO_PASS, manager.plannedMode(InputLanguage.CHINESE))
-        assertEquals(SpeechModelCatalog.TWO_PASS, manager.getSelectedModelId(InputLanguage.CHINESE))
-
-        // Enabling prioritizes SENSEVOICE_AUTO even over manual dictation, without affecting other languages.
-        manager.setManualDictation(InputLanguage.ENGLISH, "paraformer:")
-        manager.setAutoLanguageRecognition(true)
-        assertTrue(manager.isAutoLanguageRecognition())
-        assertEquals(SpeechModelCatalog.SENSEVOICE_AUTO, manager.plannedMode(InputLanguage.CHINESE))
-        assertEquals(SpeechModelCatalog.SENSEVOICE_AUTO, manager.getSelectedModelId(InputLanguage.CHINESE))
-        assertEquals(SpeechModelCatalog.PARAFORMER, manager.plannedMode(InputLanguage.ENGLISH))
-        assertEquals(SpeechModelCatalog.SENSEVOICE, manager.getSelectedModelId(InputLanguage.KOREAN))
-
-        // UI summary reflects auto language mode without exposing raw model names.
-        val readySummary = com.kingzcheung.xime.ui.settings.speechPlanSummary(
-            InputLanguage.CHINESE, null, setOf(SpeechModelCatalog.SENSEVOICE), autoLanguage = true)
-        val missingSummary = com.kingzcheung.xime.ui.settings.speechPlanSummary(
-            InputLanguage.CHINESE, null, emptySet(), autoLanguage = true)
-        assertTrue(readySummary.contains("粤语"))
-        assertTrue(missingSummary.contains("需先下载"))
-        assertFalse(readySummary.contains("SenseVoice"))
-        assertFalse(missingSummary.contains("SenseVoice"))
     }
 }

@@ -18,7 +18,6 @@ class AsrModelManager(private val context: Context) {
 
     companion object {
         private const val KEY_CHOICE = "choice_"
-        private const val KEY_AUTO_LANGUAGE_ZH = "auto_language_zh"
         internal const val QWEN_ON = "qwen3"
         internal const val QWEN_OFF = "off"
 
@@ -101,10 +100,13 @@ class AsrModelManager(private val context: Context) {
         val recognitionLanguage: String = "auto",
         /** 整句定稿用的 X-ASR 目录；为 null 时整句定稿用 SenseVoice。 */
         val finalizerDir: File? = null,
+        // 仅用于 SenseVoice 推理，中文热词、过滤和定稿仍按 recognitionLanguage 处理。
+        val detectCantonese: Boolean = false,
     ) {
+        val senseVoiceLanguage: String get() = if (detectCantonese) "auto" else recognitionLanguage
         val ready: Boolean get() = (first == null || firstDir != null && first.files.isNotEmpty() && first.files.all { File(firstDir, it).let { f -> f.isFile && f.length() > 0 } }) &&
             (secondDir == null || listOf("model.int8.onnx", "tokens.txt").all { File(secondDir, it).let { f -> f.isFile && f.length() > 0 } })
-        val key: String get() = listOfNotNull(firstDir, secondDir, finalizerDir).joinToString(prefix = "$mode:$recognitionLanguage:") { dir ->
+        val key: String get() = listOfNotNull(firstDir, secondDir, finalizerDir).joinToString(prefix = "$mode:$recognitionLanguage:$senseVoiceLanguage:") { dir ->
             dir.absolutePath + ":" + dir.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.name }
                 .joinToString { "${it.name}:${it.length()}:${it.lastModified()}" }
         }
@@ -114,25 +116,27 @@ class AsrModelManager(private val context: Context) {
         if (language != null) require(SpeechLanguages.supports(mode, language)) {
             SpeechStartProblems.languageUnsupported(language.displayName)
         }
-        // SenseVoice's automatic language detection turns short, phone-quality Mandarin into Japanese
-        // (2026-10-18: up to 23% of 0.5 s telephone-band clips with "auto", none with "zh"). Mandarin and
-        // an unspecified language default to Chinese. Japanese and English share automatic detection.
         val languageId = when (language) {
             InputLanguage.JAPANESE, InputLanguage.ENGLISH -> "auto"
             // 韩语只走 SenseVoice（#453），按韩语解，不自动判断语言、不当中文。
             InputLanguage.KOREAN -> "ko"
-            else -> if (mode == SpeechModelCatalog.SENSEVOICE_AUTO) "auto" else "zh"
+            else -> "zh"
         }
         fun dir(id: String): File {
             ModelStorage.migrateLegacyForModel(context, id)
             return ModelStorage.getModelDir(context, id)
         }
-        val primary = SpeechModelSelection.primary(mode)
-        if (primary == SpeechModelCatalog.SENSEVOICE)
-            return Selection(mode, null, null, dir(primary), languageId)
-        val info = getAsrModels().firstOrNull { it.id == primary } ?: error("不支持的语音模型：$mode")
-        val correction = if (SpeechModelSelection.hasCorrection(mode)) dir(SpeechModelCatalog.SENSEVOICE) else null
-        return Selection(mode, info, dir(primary), correction, languageId)
+        val firstId = when (mode) {
+            SpeechModelCatalog.TWO_PASS -> SpeechModelCatalog.PARAFORMER
+            SpeechModelCatalog.ZIPFORMER_TWO_PASS -> SpeechModelCatalog.ZIPFORMER
+            SpeechModelCatalog.XSTREAM_TWO_PASS -> SpeechModelCatalog.XSTREAM
+            else -> null
+        }
+        if (firstId != null) return Selection(mode,
+            getAsrModels().first { it.id == firstId }, dir(firstId), dir(SpeechModelCatalog.SENSEVOICE), languageId)
+        val info = getAsrModels().firstOrNull { it.id == mode } ?: error("不支持的语音模型：$mode")
+        return if (info.modelType == "sensevoice") Selection(mode, null, null, dir(mode), languageId)
+        else Selection(mode, info, dir(mode), null, languageId)
     }
 
     /** X-ASR for 整句定稿, when chosen ([finalizer]) and fully downloaded; when it applies is [SpeechModelSelection.xasrFinalizes]. */
@@ -188,6 +192,10 @@ class AsrModelManager(private val context: Context) {
         }
         error(SpeechStartProblems.modelMissing(language.displayName))
     }
+
+    var detectCantonese: Boolean
+        get() = preferences.getBoolean("auto_language_zh", false)
+        set(value) { preferences.edit().putBoolean("auto_language_zh", value).apply() }
 
     private val preferences get() = context.getSharedPreferences("asr_model", Context.MODE_PRIVATE)
 
@@ -330,23 +338,11 @@ class AsrModelManager(private val context: Context) {
     fun captionRefinerDir(languageId: String): File? =
         if (refinesWith("qwen3", SpeechScenario.CAPTION, SpeechPlanner.spoken(languageId))) qwen3Dir() else null
 
-    /** 中文语音是否开启自动识别语言（粤语）：开启时听写优先走 [SpeechModelCatalog.SENSEVOICE_AUTO]。 */
-    fun isAutoLanguageRecognition(): Boolean {
-        if (preferences.getBoolean(KEY_AUTO_LANGUAGE_ZH, false)) return true
-        if (preferences.contains(KEY_AUTO_LANGUAGE_ZH)) return false
-        return preferences.getString("selected_model_${InputLanguage.CHINESE.id}", null) == SpeechModelCatalog.SENSEVOICE_AUTO
-    }
-
-    fun setAutoLanguageRecognition(enabled: Boolean) {
-        preferences.edit().putBoolean(KEY_AUTO_LANGUAGE_ZH, enabled).apply()
-    }
-
     /**
      * [plannedDictation] 落到现有的模型组合上：流式首遍 + SenseVoice（逐处融合）、或只用 SenseVoice。日语：表里选的
      * 日语 Zipformer（原版 / 轻量），只下了 SenseVoice 就用它；日语 Zipformer 之后再过整句模型的组合这版没有，只用初稿。
      */
     fun plannedMode(language: InputLanguage): String? {
-        if (language == InputLanguage.CHINESE && isAutoLanguageRecognition()) return SpeechModelCatalog.SENSEVOICE_AUTO
         manualDictation(language)?.let { id -> manualMode(id)?.takeIf { SpeechLanguages.supports(it, language) }?.let { return it } }
         val plan = plannedDictation(language) ?: return null
         val sense = runCatching { selection(SpeechModelCatalog.SENSEVOICE).ready }.getOrDefault(false)
@@ -372,8 +368,6 @@ class AsrModelManager(private val context: Context) {
         }
         plannedMode(language)?.let { return it }
         preferences.getString("selected_model_${language.id}", null)?.let { stored ->
-            // 开启自动识别时 plannedMode 已返回，旧配置不能覆盖显式关闭。
-            if (language == InputLanguage.CHINESE && stored == SpeechModelCatalog.SENSEVOICE_AUTO) return SpeechModelCatalog.SENSEVOICE
             val mode = SpeechModelSelection.withoutRetiredCorrector(stored)
             if (mode != stored) {
                 preferences.edit().putString("selected_model_${language.id}", mode).apply()

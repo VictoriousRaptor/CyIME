@@ -137,6 +137,18 @@ class SpeechSettingsRedesignRenderTest {
         rule.onNodeWithTag("settings-status:二次校正", useUnmergedTree = true).assertTextContains("不使用")
         saveScreenshot("speech-360dp-dark-model-no-second-pass.png")
 
+        val cantonese = rule.onNodeWithText("自动识别粤语")
+        cantonese.assertDoesNotExist()
+        rule.onNodeWithTag("speech-primary:zh").performClick()
+        rule.onNodeWithTag("speech-primary-option:zh:sensevoice").performClick()
+        cantonese.assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertTrue(manager.detectCantonese)
+            assertEquals(":sensevoice", manager.manualDictation(InputLanguage.CHINESE))
+        }
+        rule.onNodeWithTag("speech-second:zh").assertIsDisplayed()
+        saveScreenshot("speech-cantonese-enabled.png")
+
         // 再把一次识别切到 X-ASR 流式、二次校正切到 SenseVoice -> "xstream:sensevoice"
         rule.onNodeWithTag("speech-primary:zh").performClick()
         rule.waitForIdle()
@@ -148,6 +160,9 @@ class SpeechSettingsRedesignRenderTest {
         rule.onNodeWithTag("speech-second-option:zh:sensevoice").performClick()
         rule.waitForIdle()
         assertEquals("xstream:sensevoice", manager.manualDictation(InputLanguage.CHINESE))
+        cantonese.assertDoesNotExist()
+        assertTrue(manager.detectCantonese)
+        assertEquals(com.kingzcheung.xime.speech.SpeechModelCatalog.XSTREAM_TWO_PASS, manager.plannedMode(InputLanguage.CHINESE))
         rule.onNodeWithTag("speech-subpage-back").performClick()
         rule.waitForIdle()
 

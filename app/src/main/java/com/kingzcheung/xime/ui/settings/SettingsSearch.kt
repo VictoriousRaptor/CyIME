@@ -508,7 +508,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("数字转阿拉伯数字", speech, SettingsRoutes.SpeechToText, "使用阿拉伯数字 数字 阿拉伯数字 中文数字 大写数字 小写数字 ITN 金额 年份 电话 百分比 小数 时间 语音", anchor = "使用阿拉伯数字", section = "文字格式"),
         SettingsSearchEntry("语音纠错", speech, SettingsRoutes.SpeechToText, "自定义纠错 纠错 错词 正词 替换 同音字 识别错 认错 改词 映射 纠错词库 纠错词表 表格 条目 语音", anchor = "自定义纠错", section = "文字格式"),
         SettingsSearchEntry("启用自定义纠错", "$speech › 自定义纠错", SettingsRoutes.SpeechToText, "自定义纠错 语音纠错 错词 正词 纠错表格 添加条目"),
-        SettingsSearchEntry("自动识别语言（粤语）", speech, SettingsRoutes.SpeechToText, "自动识别语言 粤语 广东话 白话 方言 多语言 自动识别 语音", section = "中文语音"),
+        SettingsSearchEntry("自动识别粤语", speech, SettingsRoutes.SpeechToText, "自动识别语言 粤语 广东话 白话 方言 多语言 自动识别 语音", section = "中文语音"),
         // 字幕是插件（11-05）：设置在字幕插件那一页；没装时搜索结果换成去插件市场（[withCaptionPluginState]）。
         SettingsSearchEntry("字幕", captionPage, CAPTION_PLUGIN_TARGET, "字幕 听障 老人 对话 实时字幕 插件"),
         SettingsSearchEntry("桌面显示“字幕”图标", captionPage, CAPTION_PLUGIN_TARGET, "字幕 桌面图标 快捷方式"),

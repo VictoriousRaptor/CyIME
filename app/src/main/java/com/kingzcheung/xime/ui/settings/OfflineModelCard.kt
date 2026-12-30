@@ -336,7 +336,7 @@ internal fun SpeechDictationModelSubPage(
     var selectedLangIndex by remember { mutableStateOf(0) }
     val currentLanguage = languages.getOrElse(selectedLangIndex) { InputLanguage.CHINESE }
 
-    var autoLanguage by remember { mutableStateOf(manager.isAutoLanguageRecognition()) }
+    var detectCantonese by remember { mutableStateOf(manager.detectCantonese) }
     val previousManual = remember { mutableStateMapOf<InputLanguage, String>() }
     var ready by remember { mutableStateOf(emptySet<String>()) }
     var plans by remember {
@@ -430,26 +430,7 @@ internal fun SpeechDictationModelSubPage(
             )
         }
 
-        if (currentLanguage == InputLanguage.CHINESE) {
-            SettingsSection(title = "语言识别", searchKey = "自动识别语言（粤语）") {
-                Box(Modifier.testTag("speech-auto-language")) {
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.AutoAwesome,
-                        title = "自动识别语言（粤语）",
-                        subtitle = "开启后识别粤语和普通话，关闭后恢复原来的听写方案",
-                        checked = autoLanguage,
-                        onCheckedChange = {
-                            manager.setAutoLanguageRecognition(it)
-                            autoLanguage = it
-                            onChoiceChanged()
-                        },
-                    )
-                }
-            }
-        }
-        if (currentLanguage == InputLanguage.CHINESE && autoLanguage) {
-            SettingsNote(speechPlanSummary(currentLanguage, plans[currentLanguage], ready, autoLanguage = true))
-        } else if (allowedChoices.isNotEmpty()) {
+        if (allowedChoices.isNotEmpty()) {
             val primaryReady = catalogIdOfPolicyModel(activePrimaryId)?.let { it in ready } ?: true
             val secondReady = when (activeSecondId) {
                 SECOND_PASS_NONE -> true
@@ -505,6 +486,22 @@ internal fun SpeechDictationModelSubPage(
                         showArrow = true,
                         onClick = { pickingPrimary = true },
                     )
+                }
+                if (currentLanguage == InputLanguage.CHINESE && activePrimaryId == "sensevoice") {
+                    SettingsRowDivider()
+                    Box(Modifier.testTag("speech-auto-language")) {
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.AutoAwesome,
+                            title = "自动识别粤语",
+                            subtitle = "开启后自动识别普通话和粤语",
+                            checked = detectCantonese,
+                            onCheckedChange = {
+                                manager.detectCantonese = it
+                                detectCantonese = it
+                                onChoiceChanged()
+                            },
+                        )
+                    }
                 }
                 SettingsRowDivider()
                 Box(Modifier.testTag("speech-second:${currentLanguage.id}")) {
@@ -1055,17 +1052,8 @@ internal fun speechPacks(language: InputLanguage): List<String> = when (language
     else -> listOf(SpeechModelCatalog.SENSEVOICE)
 }
 
-/** 现在怎么认，用说话的人看得懂的话，不写模型名。 */
-internal fun speechPlanSummary(
-    language: InputLanguage,
-    plan: SpeechPlan?,
-    ready: Set<String>,
-    autoLanguage: Boolean = false,
-): String {
-    if (language == InputLanguage.CHINESE && autoLanguage) {
-        return if (SpeechModelCatalog.SENSEVOICE in ready) "自动识别语言（粤语/普通话），停顿后出字"
-        else "自动识别语言（粤语/普通话），需先下载多语校正语音包"
-    }
+/** 当前语言识别机制的简明自然语言说明。 */
+internal fun speechPlanSummary(language: InputLanguage, plan: SpeechPlan?, ready: Set<String>): String {
     if (plan != null) {
         val live = when {
             plan.draft == null -> "停顿后整句出字"

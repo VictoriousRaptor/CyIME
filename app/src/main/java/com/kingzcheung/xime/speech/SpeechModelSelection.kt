@@ -7,7 +7,6 @@ internal object SpeechModelSelection {
     fun supportsCorrection(mode: String) = primary(mode) in setOf(SpeechModelCatalog.XSTREAM, SpeechModelCatalog.PARAFORMER, SpeechModelCatalog.ZIPFORMER)
 
     fun primary(mode: String): String = when (mode) {
-        SpeechModelCatalog.SENSEVOICE_AUTO -> SpeechModelCatalog.SENSEVOICE
         SpeechModelCatalog.ZIPFORMER_TWO_PASS -> SpeechModelCatalog.ZIPFORMER
         SpeechModelCatalog.TWO_PASS -> SpeechModelCatalog.PARAFORMER
         SpeechModelCatalog.XSTREAM_TWO_PASS -> SpeechModelCatalog.XSTREAM
@@ -29,7 +28,6 @@ internal object SpeechModelSelection {
 
     fun selectPrimary(current: String, model: String): String {
         require(model in primaryIds)
-        if (model == primary(current)) return current
         return withCorrection(model, hasCorrection(current))
     }
 
@@ -38,7 +36,7 @@ internal object SpeechModelSelection {
         SpeechModelCatalog.PARAFORMER -> if (enabled) SpeechModelCatalog.TWO_PASS else model
         SpeechModelCatalog.XSTREAM -> if (enabled) SpeechModelCatalog.XSTREAM_TWO_PASS else model
         // SenseVoice is a complete standalone choice and never corrects itself.
-        SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.ZIPFORMER_JA, SpeechModelCatalog.ZIPFORMER_JA_INT8 -> mode
+        SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.ZIPFORMER_JA, SpeechModelCatalog.ZIPFORMER_JA_INT8 -> model
         else -> error("不支持的语音模型：$model")
     }
 
@@ -47,7 +45,7 @@ internal object SpeechModelSelection {
      * correction, or SenseVoice alone. Paraformer / Zipformer alone and other languages ignore the switch.
      */
     fun wholeSentenceApplies(mode: String, chinese: Boolean): Boolean =
-        mode == SpeechModelCatalog.SENSEVOICE_AUTO || chinese && (hasCorrection(mode) || primary(mode) == SpeechModelCatalog.SENSEVOICE)
+        chinese && (hasCorrection(mode) || primary(mode) == SpeechModelCatalog.SENSEVOICE)
 
     /**
      * Where 整句定稿 applies (after a streaming preview with SenseVoice correction, and for SenseVoice alone), X-ASR

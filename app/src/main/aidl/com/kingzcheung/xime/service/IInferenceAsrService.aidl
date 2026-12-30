@@ -20,7 +20,7 @@ interface IInferenceAsrService {
      */
     oneway void setKeepModelAlive(boolean keepAlive);
     /** Current input language is part of the recognition session and model cache identity. */
-    boolean startAsrForLanguage(String modelId, String languageId, IInferenceAsrCallback callback);
+    boolean startAsrForLanguage(String modelId, String languageId, boolean detectCantonese, IInferenceAsrCallback callback);
     /** Opt-in: save received PCM and recognition timeline to the app's own speech_tuning folder. */
     oneway void setSaveTuningAudio(boolean enabled);
     /**
@@ -42,7 +42,7 @@ interface IInferenceAsrService {
      * 按这些设置按麦克风时要用的模型现在是否已在内存里（按下不用再加载）。只查不加载；
      * 语言、整句定稿、定稿模型由输入法按当前设置传入（服务端的同名设置要到下次开始录音才同步）。
      */
-    boolean isDictationResident(String modelId, String languageId, boolean wholeSentence, String finalizerId);
+    boolean isDictationResident(String modelId, String languageId, boolean wholeSentence, String finalizerId, boolean detectCantonese);
     /** 登记模型装入/卸掉的通知（见 IAsrResidencyCallback）；登记方进程没了自动取消。 */
     oneway void setResidencyCallback(IAsrResidencyCallback callback);
 }

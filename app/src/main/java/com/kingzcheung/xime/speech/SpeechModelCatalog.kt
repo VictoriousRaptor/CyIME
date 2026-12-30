@@ -11,7 +11,6 @@ object SpeechModelCatalog {
     const val ZIPFORMER_TWO_PASS = "zipformer-sensevoice"
     const val PARAFORMER = "paraformer-zh-en-int8"
     const val SENSEVOICE = "sensevoice-multilingual-int8"
-    const val SENSEVOICE_AUTO = "sensevoice-auto" // Recognition mode sharing the multilingual model files.
     const val TWO_PASS = "paraformer-sensevoice"
     /**
      * 边说边出字：X-ASR 480 ms 流式 Zipformer（中英、自带标点）。2026-12-15 同录音对 Paraformer：公开 152 段字错率 10.66→6.20%，
@@ -22,12 +21,6 @@ object SpeechModelCatalog {
     const val XSTREAM_TWO_PASS = "xstream-sensevoice"
     /** 整句定稿的可选模型：X-ASR 中英 Zipformer（离线、自带标点）；何时代替 SenseVoice 见 [SpeechModelSelection.xasrFinalizes]。 */
     const val XASR = "xasr-zh-en-punct-int8"
-    fun xasrSupportsLanguage(detectedLanguage: String): Boolean =
-        when (detectedLanguage.removePrefix("<|").removeSuffix("|>")) {
-            "zh", "en" -> true
-            else -> false
-        }
-
     /** 长录音与音视频导入深度精修大模型：Qwen3-ASR 0.6B INT8（上游官方归档，国内走 CyIME 魔搭副本）。 */
     const val QWEN3_ASR_06B = "qwen3-asr-0.6b-int8"
     /** CyIME 自己 Release 里的原样转存（哈希与原站一致）：HuggingFace 和它的国内镜像都下不来时用。 */
