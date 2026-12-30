@@ -25,7 +25,6 @@ import com.kingzcheung.xime.ui.settings.JapaneseLongVowelIllustration
 import com.kingzcheung.xime.ui.settings.KeyFaceHintsLegend
 import com.kingzcheung.xime.ui.settings.LEGEND_MIN_KEY_CONTRAST
 import com.kingzcheung.xime.ui.settings.QwertyStaggerIllustration
-import com.kingzcheung.xime.ui.settings.SpacePunctuationIllustration
 import com.kingzcheung.xime.ui.settings.choiceCardRowHeight
 import com.kingzcheung.xime.ui.theme.XimeTheme
 import org.junit.Assert.assertTrue
@@ -72,7 +71,6 @@ class LegendContrastRenderTest {
                             }
                         }
                     }
-                    SpacePunctuationIllustration(comma = true, period = true)
                     Row(Modifier.width(379.dp).choiceCardRowHeight(108.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         JapaneseLongVowelKey.entries.forEach { mode ->
                             IllustratedChoiceCard(mode.label, mode == JapaneseLongVowelKey.entries.first(), onClick = {},

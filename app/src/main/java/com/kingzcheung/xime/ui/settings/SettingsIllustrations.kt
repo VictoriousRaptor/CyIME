@@ -290,40 +290,6 @@ internal fun QwertyStaggerIllustration(stagger: Float) {
     }
 }
 
-/** 底排预览：模式键、空格两侧标点、语言键与回车，按设置实时变化。 */
-@Composable
-internal fun SpacePunctuationIllustration(comma: Boolean, period: Boolean) = LegendKeyboardColors {
-    SpacePunctuationContent(comma, period)
-}
-
-@Composable
-private fun SpacePunctuationContent(comma: Boolean, period: Boolean) {
-    val (left, right) = com.kingzcheung.xime.ui.keyboard.spacePunctuationKeys(comma, period, fullWidth = true)
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    @Composable
-    fun RowScopeKey(label: String, sub: String?, weight: Float, scope: androidx.compose.foundation.layout.RowScope, accent: Boolean = false) {
-        with(scope) {
-            Box(Modifier.weight(weight).height(34.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(5.dp))
-                .background(if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surface)) {
-                Text(label, Modifier.align(Alignment.Center), fontSize = 12.sp, color = onSurface, maxLines = 1)
-                if (sub != null) Text(sub, Modifier.align(Alignment.TopEnd).padding(end = 3.dp), fontSize = 9.sp,
-                    color = onSurface.copy(alpha = 0.6f))
-            }
-        }
-    }
-    // 和真键盘底排一样：键画在键盘底色上（原来直接画在设置卡片上，浅色主题键和卡片分不开）。
-    Row(Modifier.widthIn(max = SETTINGS_LEGEND_MAX_WIDTH).fillMaxWidth().clip(RoundedCornerShape(6.dp))
-        .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        RowScopeKey("!@#", null, 1.2f, this)
-        RowScopeKey("123", null, 1.2f, this)
-        if (comma) RowScopeKey(left?.primary ?: "，", left?.alternate ?: "。", 1f, this, accent = true)
-        RowScopeKey("空格", null, 3.9f + 1f - (if (comma) 1 else 0) - (if (period) 1 else 0), this)
-        if (right != null) RowScopeKey(right.primary, right.alternate, 1f, this, accent = true)
-        RowScopeKey("中", null, 1f, this)
-        RowScopeKey("↵", null, 1.7f, this)
-    }
-}
-
 /**
  * 开关下面的图例框（11-01 合并设置时加）：只看不点，随开关实时变化；和其他设置图例同一底色（LegendKeyboardColors）。
  * 放在没有图标的设置行下面，左右和文字对齐。最宽 [SETTINGS_LEGEND_MAX_WIDTH]：平板上是一张限宽卡片，不撑满整行（11-02）。
