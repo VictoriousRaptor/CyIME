@@ -5,7 +5,8 @@ import android.view.inputmethod.EditorInfo
 
 /**
  * 当前隐私与无痕状态：
- * - [active]：是否停用词库学习、调频、记忆与剪贴板历史（手动无痕、剪贴板搜索，或受「密码框临时关闭学习」控制的密码框/NO_PERSONALIZED_LEARNING）。
+ * - [active]：手动无痕、剪贴板搜索或宿主声明 NO_PERSONALIZED_LEARNING 时停用学习、调频、记忆与剪贴板历史。
+ *   密码框是否额外触发无痕由「密码框临时关闭学习」控制。
  * - [securitySensitive] / [editorSecuritySensitive]：插件、剪贴板同步、语音悬浮条续听、打字统计等安全边界；
  *   即使关闭「密码框临时关闭学习」，密码输入框仍保持隔离（[passwordEditor]）。
  * - [passwordField]：仅指藏字密码框，专用于剪贴板历史掩码。

@@ -41,7 +41,7 @@ internal class InputPrivacy(
         }
     }
 
-    /** A new field: password fields and fields asking for no personalized learning stay private. */
+    /** The host's no-learning flag applies independently of the password preference. */
     fun beginEditor(attribute: EditorInfo?) {
         editorOpen = true
         currentNoPersonalized = IncognitoState.hasNoPersonalizedLearning(attribute)
