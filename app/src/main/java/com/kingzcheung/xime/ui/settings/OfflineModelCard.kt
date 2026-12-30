@@ -1064,7 +1064,7 @@ internal fun speechPlanSummary(
 ): String {
     if (language == InputLanguage.CHINESE && autoLanguage) {
         return if (SpeechModelCatalog.SENSEVOICE in ready) "自动识别语言（粤语/普通话），停顿后出字"
-        else "自动识别语言（粤语/普通话），需先下载「${speechPackName(SpeechModelCatalog.SENSEVOICE)}」语音包"
+        else "自动识别语言（粤语/普通话），需先下载多语校正语音包"
     }
     if (plan != null) {
         val live = when {
