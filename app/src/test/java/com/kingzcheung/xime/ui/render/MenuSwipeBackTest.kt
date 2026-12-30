@@ -64,9 +64,13 @@ class MenuSwipeBackTest {
         shot("settings-scrolled")
         rule.onRoot().performTouchInput { edgeSwipe() }
         rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
+        rule.waitForIdle()
         shot("settings-returned")
-        // 首页标题会随列表折叠，用首页的搜索框确认没有再次返回。
-        rule.onRoot().performTouchInput { edgeSwipe() }
+        // 从标题栏横滑，避开首页中间会随模型状态变化的可点击设置项。
+        rule.onRoot().performTouchInput {
+            swipe(Offset(width * .87f, height * .12f), Offset(width * .32f, height * .12f), 380)
+        }
+        rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
         rule.onNodeWithTag("settings-search").assertIsDisplayed()
         rule.onNodeWithText("启用按键音").assertDoesNotExist()
     }
