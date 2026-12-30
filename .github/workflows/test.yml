@@ -417,6 +417,10 @@ jobs:
         run: |
           git show -s --format='%H %s' HEAD
           # Print test starts and record active tests so a stalled JVM leaves a thread dump.
+          if [[ "$ONLY" == *RenderTest* ]]; then
+            export CYIME_RENDER_OUT="$RUNNER_TEMP/cyime-renders"
+            mkdir -p "$CYIME_RENDER_OUT"
+          fi
           export CYIME_TEST_PROGRESS="$RUNNER_TEMP/cyime-test-progress"
           mkdir -p "$CYIME_TEST_PROGRESS"
           cat > "$RUNNER_TEMP/ci-test-logging.gradle" <<'EOF'
@@ -448,13 +452,13 @@ jobs:
           }
           set -o pipefail
           run_tests() {
-          if [ -z "$ONLY" ]; then
-            # 模拟器测试的代码也编一遍（不跑）：2026-12-25 发现少一个 import，已经几天编不过，没人知道。
-            run :app:testDebugUnitTest :plugin-core:testDebugUnitTest :app:compileDebugAndroidTestKotlin --continue
-          else
-            set -f; args=(); for name in $ONLY; do args+=(--tests "$name"); done
-            run :app:testDebugUnitTest "${args[@]}"
-          fi
+            if [ -z "$ONLY" ]; then
+              # 模拟器测试的代码也编一遍（不跑）：2026-12-25 发现少一个 import，已经几天编不过，没人知道。
+              run :app:testDebugUnitTest :plugin-core:testDebugUnitTest :app:compileDebugAndroidTestKotlin --continue
+            else
+              set -f; args=(); for name in $ONLY; do args+=(--tests "$name"); done
+              run :app:testDebugUnitTest "${args[@]}"
+            fi
           }
           run_tests &
           gradle_pid=$!
@@ -501,6 +505,14 @@ jobs:
           report_paths: '**/build/test-results/test*UnitTest/*.xml'
           fail_on_failure: true
           
+      - name: Upload selected render previews
+        if: always() && contains(inputs.tests, 'RenderTest')
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-previews
+          path: ${{ runner.temp }}/cyime-renders
+          retention-days: 3
+
       - name: Upload Test Results
         id: test-results
         if: always()
