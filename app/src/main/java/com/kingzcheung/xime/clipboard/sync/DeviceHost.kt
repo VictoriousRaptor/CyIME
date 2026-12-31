@@ -721,7 +721,7 @@ object DeviceHost {
     }
 
     private fun readSystemClip(): RawClip {
-        if (IncognitoState.securitySensitive || SettingsPreferences.isIncognito(context)) return RawClip.Blocked
+        if (IncognitoState.active || SettingsPreferences.isIncognito(context)) return RawClip.Blocked
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as AndroidClipboardManager
         val stamp = try { manager.primaryClipDescription?.timestamp ?: 0L } catch (_: SecurityException) { return RawClip.Blocked }
         lastServed?.takeIf { stamp != 0L && it.first == stamp }?.let { return RawClip.Cached(it.second) }

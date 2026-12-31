@@ -373,38 +373,3 @@ internal fun clipboardImageCardHeight(mode: ClipboardImageHeight, widthDp: Float
         else ClipboardThumbnailAspectRatio
     return (widthDp.coerceAtLeast(0f) / shape).coerceIn(ClipboardImageMinHeight, most)
 }
-
-/**
- * Preference (board prefs): 每次普通打开剪贴板时默认停在哪个标签页。
- * null / 空串表示「记住上次」（沿用内存里的 [ClipboardBoardPosition]）；
- * 非空表示固定回到指定标签页（如 `"ALL"` 或 `"group:<id>"`），不恢复也不记录上次切换的标签页。
- */
-internal const val CLIPBOARD_DEFAULT_TAB_KEY = "default_tab"
-
-internal const val CLIPBOARD_DEFAULT_TAB_REMEMBER_LABEL = "记住上次"
-
-/** 空白表示记住上次位置，已删除或隐藏的标签回退到首项「全部」。 */
-private fun clipboardDefaultTab(stored: String?, groups: ClipboardGroupState): ClipboardTab? {
-    if (stored.isNullOrBlank()) return null
-    val tabs = clipboardTabs(groups)
-    return tabs.firstOrNull { it.key == stored } ?: tabs.first()
-}
-
-internal fun resolveClipboardDefaultTabKey(stored: String?, groups: ClipboardGroupState): String? =
-    clipboardDefaultTab(stored, groups)?.key
-
-internal fun clipboardDefaultTabLabel(stored: String?, groups: ClipboardGroupState): String =
-    clipboardDefaultTab(stored, groups)?.label ?: CLIPBOARD_DEFAULT_TAB_REMEMBER_LABEL
-
-/** 弹窗里的可选项：(偏好保存值, 显示标题)；按「记住上次 → 全部 → 自建分组 → 可见分类」排序。 */
-internal fun clipboardDefaultTabOptions(groups: ClipboardGroupState): List<Pair<String?, String>> {
-    val tabs = clipboardTabs(groups)
-    val customGroups = tabs.filterIsInstance<ClipboardTab.Group>()
-    val categories = tabs.filterIsInstance<ClipboardTab.Category>().filterNot { it.filter == ClipboardFilter.ALL }
-    return buildList {
-        add(null to CLIPBOARD_DEFAULT_TAB_REMEMBER_LABEL)
-        add(ClipboardFilter.ALL.name to ClipboardFilter.ALL.label)
-        customGroups.forEach { add(it.key to it.label) }
-        categories.forEach { add(it.key to it.label) }
-    }
-}

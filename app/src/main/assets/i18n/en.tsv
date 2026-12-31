@@ -1605,10 +1605,6 @@ CyIME 自己的格式，拼音按字用空格隔开：	CyIME's own format, with 
 删除词库	Delete dictionary
 无法打开浏览器	Can't open the browser
 剪贴板分组	Clipboard groups
-默认打开分组	Default group
-每次打开剪贴板时显示哪个标签页	Tab shown each time clipboard opens
-记住上次	Remember last
-打开时回到上次浏览的位置	Return to the last tab you viewed
 分组	Groups
 新建分组	New group
 比如常用语、工作、家人	e.g. Phrases, Work, Family
@@ -5256,8 +5252,6 @@ TLS 握手失败	TLS handshake failed
 密码框自动数字行	Auto number row in password fields
 在密码输入框使用 26 键时自动弹出数字行	Show the number row on 26-key keyboards in password fields
 数字行开着时不需要	Not needed while the number row is on
-密码框临时关闭学习	Pause learning in password fields
-在密码输入框临时关闭学习与记忆，离开后恢复	Temporarily stop learning and memory in password fields, and resume after leaving
 光标放大镜	Cursor magnifier
 长按空格、滑动底部留白或键盘面板移光标时，放大当前行文字。	Magnify text around the caret when moving the cursor from space, bottom margin, or the keyboard panel.
 放大镜宽度	Magnifier width

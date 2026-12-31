@@ -241,11 +241,6 @@ class SettingsSearchTest {
         assertTrue("密码框自动数字行" in titles("密码"))
     }
 
-    @Test fun passwordLearningToggleIsSearchable() {
-        assertTrue("密码框临时关闭学习" in titles("密码框 学习"))
-        assertTrue("密码框临时关闭学习" in titles("密码框 记忆"))
-    }
-
     /** 11-01 整理：新功能和用户自己的说法都能找到。 */
     @Test fun newFeaturesAndEverydayWordsAreSearchable() {
         assertTrue("中英混输" in titles("中英混打"))

@@ -622,16 +622,6 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_LOCK_WORD_ORDER, enabled).apply()
     }
 
-    /** 「密码框临时关闭学习」（默认开）：在密码输入框临时停用词库学习、联想记录与输入记忆，离开后恢复。 */
-    const val KEY_PASSWORD_DISABLE_LEARNING = "password_disable_learning"
-
-    fun isPasswordDisableLearningEnabled(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_PASSWORD_DISABLE_LEARNING, true)
-
-    fun setPasswordDisableLearningEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_PASSWORD_DISABLE_LEARNING, enabled).apply()
-    }
-
     /**
      * 「记录密码等敏感内容」(#95)，默认关：密码管理器复制的、在密码框里复制的内容记进剪贴板历史，
      * 显示成圆点、1 小时后删除、不同步不导出。无痕开着时照样不记。

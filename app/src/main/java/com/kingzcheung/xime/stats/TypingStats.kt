@@ -50,7 +50,7 @@ object TypingStats {
     private fun prefs(context: Context) =
         com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context)
 
-    internal fun recording(): Boolean = enabled && appContext != null && !IncognitoState.securitySensitive
+    internal fun recording(): Boolean = enabled && appContext != null && !IncognitoState.active
 
     /** 屏幕键盘按下一个键（含删除键）。 */
     fun onKeyDown(key: String) {
